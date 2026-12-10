@@ -1,0 +1,17 @@
+# Byte-compiled / virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Local market data & operational audit ledger
+data/market/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# Secrets (NEVER commit live or paper API keys)
+.env
+.env.local
