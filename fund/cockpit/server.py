@@ -294,7 +294,7 @@ def build_overview_payload(
 def create_cockpit_server(
     store: MarketStore,
     ledger: AuditLedger,
-    host: str = "127.0.0.1",
+    host: str = "0.0.0.0",
     port: int = 8765,
     tick_seconds: Optional[int] = None,
     settings_path: Optional[str] = None,
@@ -470,12 +470,15 @@ def create_cockpit_server(
 def run_cockpit_server(
     store: MarketStore,
     ledger: AuditLedger,
-    host: str = "127.0.0.1",
+    host: str = "0.0.0.0",
     port: int = 8765,
     tick_seconds: Optional[int] = None,
 ) -> None:
     server = create_cockpit_server(store, ledger, host=host, port=port, tick_seconds=tick_seconds)
-    print(f"Quant Micro-Fund Web Cockpit listening on http://{host}:{port}")
+    if host == "0.0.0.0":
+        print(f"Quant Micro-Fund Web Cockpit listening on http://127.0.0.1:{port} and LAN http://<your-lan-ip>:{port}")
+    else:
+        print(f"Quant Micro-Fund Web Cockpit listening on http://{host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

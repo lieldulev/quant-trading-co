@@ -92,7 +92,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # cockpit
     p_ui = sub.add_parser("cockpit", help="Launch local Web Cockpit & auto-tick daemon")
-    p_ui.add_argument("--host", default="127.0.0.1")
+    p_ui.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0 for LAN access; use 127.0.0.1 for loopback-only)")
     p_ui.add_argument("--port", type=int, default=8765)
     p_ui.add_argument("--tick-seconds", type=int, default=None, help="Auto-tick interval in seconds (default: FUND_AUTO_TICK_SECONDS or 60)")
 

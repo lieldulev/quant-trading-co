@@ -57,7 +57,7 @@ The CLI exposes the deterministic lifecycle commands:
 - `fund explain <trial_id>`: Prints a `quant-educator` worked-arithmetic walkthrough.
 - `fund log [--agent <seat>] [--limit 50]`: Prints the chronological `agent_decisions` stream (one-liner + one-paragraph reasoning).
 - `fund flatten-all [--mode paper_live|alpaca_paper|alpaca_live]`: Emergency circuit-breaker flatten.
-- `fund cockpit [--host 127.0.0.1] [--port 8765] [--tick-seconds 60]`: Starts the local Web Cockpit server and background paper-soak scheduler.
+- `fund cockpit [--host 0.0.0.0] [--port 8765] [--tick-seconds 60]`: Starts the local Web Cockpit server (LAN-accessible by default; pass `--host 127.0.0.1` on untrusted networks) and background paper-soak scheduler.
 
 ---
 
@@ -112,7 +112,7 @@ The CLI exposes the deterministic lifecycle commands:
 
 ## 6. Security and Capital Risk Considerations
 
-1. **Loopback & Air-Gapped Control Surface**: `fund cockpit` binds strictly to `127.0.0.1` by default. Configuration mutations (`POST /api/settings`, `POST /api/providers/test`) MUST be restricted exclusively to non-trading automation switches, local CLI path probes, and AI model/provider preferences; the Cockpit HTTP server MUST NEVER expose endpoints capable of unlocking `FUND_EXECUTION_MODE=LIVE` or submitting live broker orders.
+1. **Local Network & Air-Gapped Control Surface**: `fund cockpit` binds to `0.0.0.0` by default for private home-LAN access (pass `--host 127.0.0.1` to restrict strictly to loopback on untrusted networks). Configuration mutations (`POST /api/settings`, `POST /api/providers/test`) MUST be restricted exclusively to non-trading automation switches, local CLI path probes, and AI model/provider preferences; the Cockpit HTTP server MUST NEVER expose endpoints capable of unlocking `FUND_EXECUTION_MODE=LIVE` or submitting live broker orders.
 2. **Secret Hygiene**: Cloud AI API keys submitted via Tab 4 MUST be written exclusively to the local git-ignored `.env` file and MUST be masked (`configured: true`, `hint: "••••XXXX"`) on all `GET` responses.
 3. **Paper-Only Background Daemon**: The automatic background tick scheduler MUST execute strictly in `PAPER_LIVE` (or `ALPACA_PAPER` when explicitly configured for Gate 3 soak) and MUST NEVER instantiate `ALPACA_LIVE`.
 
