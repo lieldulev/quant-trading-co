@@ -2,7 +2,7 @@
 Micro-Fund Working Group                Systems Architect & Quant Educator
 Request for Comments: MF-RFC-0203                     Quant Micro-Fund
 Category: Standards Track                                  December 2026
-Status: Active (v1.3 Unified Desk, Slack-Style Fund Log Thread & Auto-Tick)
+Status: Active (v1.4 Unified Desk, Slack-Style Fund Log, Automation & AI Setup)
 ```
 
 # CLI Operations and Local Web Cockpit Specification
@@ -63,7 +63,7 @@ The CLI exposes the deterministic lifecycle commands:
 
 ## 3. Local Web Cockpit Architecture (`fund.cockpit`)
 
-`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/decisions`, `/api/souls`) serving a high-contrast dark obsidian single-page interface (`#030509` canvas, `#090e18` cards, crisp `#f8fafc` typography, generous spacing) structured into **three tabs**:
+`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/decisions`, `/api/souls`, `/api/settings`, `/api/providers/test`) serving a high-contrast dark obsidian single-page interface (`#030509` canvas, `#090e18` cards, crisp `#f8fafc` typography, generous spacing) structured into **four tabs**:
 
 1. **Tab 1 — `Fund Desk` (Unified Single-Screen Command & Research View)**:
    - **Selected Trial & Live Soak KPI Strip**: Dynamically updates to reflect the currently selected trial alongside live Gate 3 paper-soak equity.
@@ -82,7 +82,16 @@ The CLI exposes the deterministic lifecycle commands:
        1. **Data-Complete One-Liner**: Monospace attachment strip inside the bubble with action badge and all critical quantitative metrics (tickers, weights, trial `#`, Sharpe/t-stat/DSR/Alpha/MaxDD, fill price/spread/impact/shortfall, or gate transition).
        2. **Single-Paragraph Reasoning**: Conversational chat prose expanding strictly on *why* the agent reached that decision, followed by compact Slack-style context pills (`#strategy_id` and `Inspect Trial #X ↗`).
 3. **Tab 3 — `Quant Academy & Desk SOULs`**:
-   - Live `quant-educator` worked-arithmetic walkthrough cards synced to the selected trial, an interactive searchable Quantitative Glossary, and the 7 Micro-Fund SOUL governance cards.
+   - Live `quant-educator` worked-arithmetic walkthrough cards synced to the selected trial, an interactive searchable Quantitative Glossary, and the 7 Micro-Fund SOUL governance cards dynamically reflecting each agent's configured provider, model, and effort.
+4. **Tab 4 — `Automation & AI Setup`**:
+   - **Automation Master & Subsystem Switches**: Live ON/OFF toggles and interval/cadence controls for:
+     1. *Deterministic Paper-Soak Auto-Tick Daemon* (live start/pause + `tick_seconds` interval).
+     2. *Autonomous AI Desk Orchestrator* (enable/disable scheduled R&D sprints, cadence `manual` / `daily` / `weekly`, weekly Friday retro toggle, and `max_trials_per_sprint` budget to prevent `TRIALS N` inflation).
+   - **Local CLI & Cloud AI Providers**:
+     - *Local CLI Runtimes*: Auto-detection, custom binary path override, and live `--version` probe for **Local Antigravity CLI (`agy`)** and **Claude Code CLI (`claude`)**.
+     - *Direct Cloud AI APIs*: Secure masked credential management (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) persisted strictly to git-ignored `.env` (never returned in plaintext by HTTP GET, never written to tracked files).
+   - **Per-Agent Model & Effort Definitions**:
+     - Configures `provider`, `model`, and `effort` (`Low` / `Medium` / `High`) for each of the 7 SOULs (`cio-orchestrator` through `quant-educator`), with 1-click curated desk presets for **Gemini 4**, **Anthropic Claude** (`claude-opus-4-6` / `claude-sonnet-4-6` / `claude-haiku-4-5`), **OpenAI** (`gpt-5.4` / `o3` / `gpt-5.4-mini`), **Local Antigravity CLI**, and **Claude Code CLI**. Non-secret desk preferences persist strictly to git-ignored `data/desk_settings.json`.
 
 ---
 
@@ -103,8 +112,9 @@ The CLI exposes the deterministic lifecycle commands:
 
 ## 6. Security and Capital Risk Considerations
 
-1. **Loopback & Read-Only Web Surface**: `fund cockpit` binds strictly to `127.0.0.1` by default and exposes zero HTTP mutation endpoints capable of placing broker orders or running arbitrary backtests.
-2. **Paper-Only Background Daemon**: The automatic background tick scheduler MUST execute strictly in `PAPER_LIVE` (or `ALPACA_PAPER` when explicitly configured for Gate 3 soak) and MUST NEVER instantiate `ALPACA_LIVE`.
+1. **Loopback & Air-Gapped Control Surface**: `fund cockpit` binds strictly to `127.0.0.1` by default. Configuration mutations (`POST /api/settings`, `POST /api/providers/test`) MUST be restricted exclusively to non-trading automation switches, local CLI path probes, and AI model/provider preferences; the Cockpit HTTP server MUST NEVER expose endpoints capable of unlocking `FUND_EXECUTION_MODE=LIVE` or submitting live broker orders.
+2. **Secret Hygiene**: Cloud AI API keys submitted via Tab 4 MUST be written exclusively to the local git-ignored `.env` file and MUST be masked (`configured: true`, `hint: "••••XXXX"`) on all `GET` responses.
+3. **Paper-Only Background Daemon**: The automatic background tick scheduler MUST execute strictly in `PAPER_LIVE` (or `ALPACA_PAPER` when explicitly configured for Gate 3 soak) and MUST NEVER instantiate `ALPACA_LIVE`.
 
 ---
 

@@ -320,7 +320,15 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     cards = EducatorExplainer.explain_trial(t1, total_trials=3)
     assert len(cards) == 3
 
-    server = create_cockpit_server(store, ledger, host="127.0.0.1", port=0, tick_seconds=30)
+    server = create_cockpit_server(
+        store,
+        ledger,
+        host="127.0.0.1",
+        port=0,
+        tick_seconds=30,
+        settings_path=str(tmp_path / "desk_settings.json"),
+        dotenv_path=str(tmp_path / ".env"),
+    )
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -335,6 +343,44 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert len(ov["souls"]) == 7
             assert ov["auto_tick"]["enabled"] is True
             assert ov["auto_tick"]["interval_seconds"] == 30
+            assert "settings" in ov and "presets" in ov["settings"]
+            assert {"antigravity_cli", "claude_code_cli", "gemini_api", "claude_api", "openai_api"}.issubset(
+                set(ov["settings"]["providers"].keys())
+            )
+        # Toggle automation OFF, store masked OpenAI key, and switch Risk Sentinel to OpenAI o3
+        post_payload = json.dumps(
+            {
+                "automation": {"master_enabled": False, "auto_soak_enabled": True, "auto_soak_tick_seconds": 45},
+                "providers": {"openai_api": {"enabled": True, "api_key": "sk-test-secret-9876"}},
+                "agents": {"risk-sentinel": {"provider": "openai_api", "model": "o3", "effort": "High"}},
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/settings",
+            data=post_payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            upd = json.loads(resp.read().decode("utf-8"))
+            assert upd["ok"] is True
+            assert upd["auto_tick"]["enabled"] is False
+            openai_p = upd["settings"]["providers"]["openai_api"]
+            assert openai_p["api_key_configured"] is True
+            assert openai_p["api_key_hint"] == "••••9876"
+            assert "sk-test-secret-9876" not in json.dumps(upd)
+            risk_soul = [s for s in upd["souls"] if s["seat"] == "risk-sentinel"][0]
+            assert risk_soul["model"] == "o3" and risk_soul["provider"] == "openai_api"
+        # Probe local CLI endpoint cleanly
+        probe_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/providers/test",
+            data=json.dumps({"provider_id": "claude_code_cli"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(probe_req, timeout=5) as resp:
+            probe = json.loads(resp.read().decode("utf-8"))
+            assert probe["provider_id"] == "claude_code_cli" and "detail" in probe
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decisions", timeout=5) as resp:
             dec_payload = json.loads(resp.read().decode("utf-8"))
             assert dec_payload["decision_count"] >= 15
@@ -351,6 +397,8 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "1. Fund Desk" in html
             assert "2. Fund Log" in html
             assert "3. Quant Academy" in html
+            assert "4. Automation &amp; AI Setup" in html
+            assert "cfg-master-enabled" in html and "agent-routing-tbody" in html
             assert "fund-desk-decisions" in html
             assert "chat-avatar" in html and "chat-bubble" in html
             assert "Run Walk-Forward" not in html

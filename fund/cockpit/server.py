@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from ..adapters.alpaca import AlpacaConfig, _load_dotenv_if_present
+from ..ai_config import DeskSettingsStore
 from ..data import MarketStore
 from ..ledger import AuditLedger
 from ..research import EducatorExplainer, SoakRunner
@@ -88,11 +89,19 @@ def _env_setting(key: str, default: str = "") -> str:
 class AutoTickScheduler:
     """Background daemon executing periodic Gate 3 `paper_live` soak ticks (MF-RFC-0203 Section 5)."""
 
-    def __init__(self, store: MarketStore, ledger: AuditLedger, interval_seconds: int = 60) -> None:
+    def __init__(
+        self,
+        store: MarketStore,
+        ledger: AuditLedger,
+        interval_seconds: int = 60,
+        enabled: bool = True,
+    ) -> None:
         self.store = store
         self.ledger = ledger
-        self.interval_seconds = max(0, int(interval_seconds))
+        self.interval_seconds = max(10, int(interval_seconds)) if int(interval_seconds) > 0 else 60
+        self._enabled = bool(enabled) and int(interval_seconds) > 0
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
         self.tick_count: int = 0
@@ -102,25 +111,46 @@ class AutoTickScheduler:
 
     @property
     def enabled(self) -> bool:
-        return self.interval_seconds > 0
+        return self._enabled
+
+    def configure(self, *, enabled: bool, interval_seconds: Optional[int] = None) -> None:
+        """Live toggle/reconfigure the background paper-soak daemon without restarting the server."""
+        with self._lock:
+            if interval_seconds is not None:
+                self.interval_seconds = max(10, min(86400, int(interval_seconds)))
+            self._enabled = bool(enabled)
+            if self._enabled:
+                now = datetime.now(timezone.utc)
+                self.next_tick_at = (now + timedelta(seconds=self.interval_seconds)).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
+            else:
+                self.next_tick_at = ""
+            self._wake_event.set()
+        if self._enabled and self._thread is None:
+            self.start()
 
     def start(self) -> None:
-        if not self.enabled or self._thread is not None:
+        if self._thread is not None:
             return
-        now = datetime.now(timezone.utc)
-        self.next_tick_at = (now + timedelta(seconds=self.interval_seconds)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        )
+        if self._enabled:
+            now = datetime.now(timezone.utc)
+            self.next_tick_at = (now + timedelta(seconds=self.interval_seconds)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
         self._thread = threading.Thread(target=self._loop, name="mf-auto-tick", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         self._stop_event.set()
+        self._wake_event.set()
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=2.0)
 
     def _run_once(self) -> None:
         with self._lock:
+            if not self._enabled:
+                return
             try:
                 soak = SoakRunner(self.store, self.ledger)
                 for item in list_registered_strategies():
@@ -136,8 +166,16 @@ class AutoTickScheduler:
                 self.last_error = str(exc)
 
     def _loop(self) -> None:
-        while not self._stop_event.wait(timeout=float(self.interval_seconds)):
-            self._run_once()
+        while not self._stop_event.is_set():
+            self._wake_event.clear()
+            if not self._enabled:
+                self._wake_event.wait(timeout=1.0)
+                continue
+            triggered = self._wake_event.wait(timeout=float(self.interval_seconds))
+            if self._stop_event.is_set():
+                break
+            if not triggered and self._enabled:
+                self._run_once()
 
     def status_dict(self) -> Dict[str, Any]:
         now = datetime.now(timezone.utc)
@@ -216,6 +254,7 @@ def build_overview_payload(
     store: MarketStore,
     ledger: AuditLedger,
     scheduler: Optional[AutoTickScheduler] = None,
+    settings_store: Optional[DeskSettingsStore] = None,
 ) -> Dict[str, Any]:
     alpaca_cfg = AlpacaConfig.from_env(live=False)
     gate_map = {g["strategy_id"]: g for g in ledger.list_strategy_gates()}
@@ -231,6 +270,9 @@ def build_overview_payload(
     fund_name = _env_setting("FUND_NAME", "QUANT MICRO-FUND COCKPIT") or "QUANT MICRO-FUND COCKPIT"
     exec_mode = _env_setting("FUND_EXECUTION_MODE", "PAPER").upper() or "PAPER"
 
+    souls_out = settings_store.build_souls_summary() if settings_store else DESK_SOULS_SUMMARY
+    settings_public = settings_store.get_public_state() if settings_store else None
+
     return {
         "fund_name": fund_name,
         "execution_mode": exec_mode,
@@ -243,7 +285,8 @@ def build_overview_payload(
         "fills": ledger.list_fills(limit=40),
         "nav": ledger.list_nav(limit=120),
         "decisions": ledger.list_decisions(chronological=True, limit=250),
-        "souls": DESK_SOULS_SUMMARY,
+        "souls": souls_out,
+        "settings": settings_public,
         "auto_tick": scheduler.status_dict() if scheduler else {"enabled": False, "interval_seconds": 0},
     }
 
@@ -254,6 +297,8 @@ def create_cockpit_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     tick_seconds: Optional[int] = None,
+    settings_path: Optional[str] = None,
+    dotenv_path: str = ".env",
 ) -> ThreadingHTTPServer:
     if tick_seconds is None:
         raw_env_tick = _env_setting("FUND_AUTO_TICK_SECONDS", "60")
@@ -261,7 +306,26 @@ def create_cockpit_server(
     else:
         resolved_tick = int(tick_seconds)
 
-    scheduler = AutoTickScheduler(store, ledger, interval_seconds=resolved_tick)
+    resolved_settings_path = settings_path or str(ledger.db_path.parent / "desk_settings.json")
+    settings_store = DeskSettingsStore(
+        settings_path=resolved_settings_path,
+        dotenv_path=dotenv_path,
+        default_tick_seconds=resolved_tick,
+    )
+    loaded_auto = settings_store.load_raw()["automation"]
+    effective_enabled = bool(loaded_auto.get("master_enabled", True)) and bool(
+        loaded_auto.get("auto_soak_enabled", True)
+    )
+    effective_tick = int(loaded_auto.get("auto_soak_tick_seconds", resolved_tick or 60))
+    if tick_seconds is not None and tick_seconds == 0:
+        effective_enabled = False
+
+    scheduler = AutoTickScheduler(
+        store,
+        ledger,
+        interval_seconds=effective_tick,
+        enabled=effective_enabled,
+    )
     scheduler.start()
 
     class CockpitHTTPServer(ThreadingHTTPServer):
@@ -281,6 +345,14 @@ def create_cockpit_server(
             self.end_headers()
             self.wfile.write(body)
 
+        def _read_json_body(self) -> Dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if length <= 0 or length > 262_144:
+                return {}
+            raw = self.rfile.read(length)
+            data = json.loads(raw.decode("utf-8"))
+            return data if isinstance(data, dict) else {}
+
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
@@ -293,7 +365,16 @@ def create_cockpit_server(
                 return
 
             if path == "/api/overview":
-                self._send_json(build_overview_payload(store, ledger, scheduler))
+                self._send_json(build_overview_payload(store, ledger, scheduler, settings_store))
+                return
+
+            if path == "/api/settings":
+                self._send_json(
+                    {
+                        "settings": settings_store.get_public_state(),
+                        "auto_tick": scheduler.status_dict(),
+                    }
+                )
                 return
 
             if path == "/api/trials":
@@ -327,7 +408,58 @@ def create_cockpit_server(
                 return
 
             if path == "/api/souls":
-                self._send_json({"souls": DESK_SOULS_SUMMARY})
+                self._send_json({"souls": settings_store.build_souls_summary()})
+                return
+
+            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+
+        def do_POST(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            try:
+                body = self._read_json_body()
+            except Exception:
+                self._send_json({"error": "Invalid JSON body"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/settings":
+                updated = settings_store.save_update(body)
+                auto = updated["automation"]
+                soak_on = bool(auto["master_enabled"]) and bool(auto["auto_soak_enabled"])
+                scheduler.configure(
+                    enabled=soak_on,
+                    interval_seconds=int(auto["auto_soak_tick_seconds"]),
+                )
+                # Log non-secret governance update in #fund-desk-decisions
+                ai_state = "ON" if (auto["master_enabled"] and auto["ai_orchestrator_enabled"]) else "OFF"
+                soak_state = f"ON ({auto['auto_soak_tick_seconds']}s)" if soak_on else "PAUSED"
+                ledger.record_decision(
+                    agent_seat="systems-architect",
+                    action_type="DESK_CONFIG_UPDATE",
+                    oneliner=(
+                        f"DESK CONFIG · Master={'ON' if auto['master_enabled'] else 'OFF'} | "
+                        f"Auto-Soak={soak_state} | AI Orchestrator={ai_state} ({auto['ai_rd_cadence']}, "
+                        f"max {auto['max_trials_per_sprint']} trials/sprint)"
+                    ),
+                    reasoning=(
+                        "Applied Principal-approved automation switches, local CLI/API provider connections, "
+                        "and per-agent SOUL model definitions to git-ignored local config while preserving "
+                        "the PAPER execution lock and Gate 0-4 capital invariants."
+                    ),
+                )
+                self._send_json(
+                    {
+                        "ok": True,
+                        "settings": updated,
+                        "auto_tick": scheduler.status_dict(),
+                        "souls": settings_store.build_souls_summary(),
+                    }
+                )
+                return
+
+            if path == "/api/providers/test":
+                pid = str(body.get("provider_id", "")).strip()
+                result = settings_store.probe_provider(pid)
+                self._send_json(result, HTTPStatus.OK if result.get("ok") else HTTPStatus.OK)
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)

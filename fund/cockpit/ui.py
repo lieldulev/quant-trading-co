@@ -1,11 +1,10 @@
 """Self-contained High-Contrast Unified Cockpit UI (`fund.cockpit.ui`).
 
-Implements MF-RFC-0203 v1.3:
-- Three spacious, minimalist, high-contrast tabs: `1. Fund Desk` (unified single-screen
-  KPIs, interactive charts, trial selector, risk audit, 5-gate pipeline, and auto-soak
-  execution telemetry), `2. Fund Log` (Slack-inspired multi-agent decision chat thread with
-  circular persona avatars, day dividers, and two-part speech bubbles), and
-  `3. Quant Academy & Desk SOULs`.
+Implements MF-RFC-0203 v1.4:
+- Four spacious, minimalist, high-contrast tabs: `1. Fund Desk`, `2. Fund Log`
+  (Slack-inspired multi-agent decision chat thread), `3. Quant Academy & Desk SOULs`,
+  and `4. Automation & AI Setup` (live automation switches, Local Antigravity & Claude
+  Code CLI support, Gemini/Claude/OpenAI API setup, and per-agent model routing).
 - Universal technical term hover tooltips (explicit tags + automatic prose glossary linker).
 - Per-screen and per-box `?` Help modals explaining clearly what is happening, how to
   read the numbers, and why it matters for making and protecting money.
@@ -846,6 +845,182 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     color: var(--text);
   }
 
+  /* Tab 4: Automation & AI Setup */
+  .setup-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 22px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.09), rgba(14, 22, 38, 0.95));
+    border: 1px solid var(--border-strong);
+    margin-bottom: 18px;
+  }
+  .setup-banner.is-paused {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(14, 22, 38, 0.95));
+    border-color: rgba(251, 191, 36, 0.42);
+  }
+  .toggle-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .toggle-track {
+    width: 48px;
+    height: 26px;
+    border-radius: 999px;
+    background: #1a2438;
+    border: 1px solid var(--border-strong);
+    position: relative;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .toggle-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #94a3b8;
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+  .toggle-switch input:checked + .toggle-track {
+    background: rgba(34, 197, 94, 0.25);
+    border-color: #4ade80;
+  }
+  .toggle-switch input:checked + .toggle-track::after {
+    transform: translateX(22px);
+    background: #4ade80;
+  }
+  .toggle-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .sub-panel {
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sub-panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .field-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 150px;
+    flex: 1;
+  }
+  .field-group label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .ui-input, .ui-select {
+    background: #050811;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 13px;
+    font-family: var(--sans);
+    width: 100%;
+  }
+  .ui-input.mono, .ui-select.mono { font-family: var(--mono); font-size: 12.5px; }
+  .ui-input:focus, .ui-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+  }
+
+  .provider-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .provider-card {
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .provider-card.is-ready {
+    border-color: rgba(74, 222, 128, 0.36);
+  }
+  .provider-probe-out {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 8px 11px;
+    border-radius: 7px;
+    background: #050811;
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+    display: none;
+  }
+  .provider-probe-out.show { display: block; }
+  .provider-probe-out.ok { border-color: rgba(74, 222, 128, 0.45); color: #86efac; }
+  .provider-probe-out.err { border-color: rgba(251, 113, 133, 0.45); color: #fda4af; }
+
+  .primary-btn {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.14s ease, transform 0.12s ease;
+  }
+  .primary-btn:hover { filter: brightness(1.12); }
+  .primary-btn:active { transform: translateY(1px); }
+  .save-status {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #4ade80;
+    min-height: 18px;
+  }
+  .preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
   /* Help Modal */
   .modal-backdrop {
     position: fixed;
@@ -918,6 +1093,7 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     <button id="btn-tab-desk" class="tab-btn active" onclick="switchTab('desk', this)">1. Fund Desk</button>
     <button id="btn-tab-log" class="tab-btn" onclick="switchTab('log', this)">2. Fund Log <span id="log-count-badge" style="font-family:var(--mono); font-size:11.5px; opacity:0.8;">(0)</span></button>
     <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)">3. Quant Academy &amp; Desk SOULs</button>
+    <button id="btn-tab-setup" class="tab-btn" onclick="switchTab('setup', this)">4. Automation &amp; AI Setup</button>
   </div>
   <div style="font-size:12.5px; color:var(--muted);">
     Hover any <span class="term" data-term="sharpe">dotted term</span> for instant definition · Click <strong>?</strong> on any box for a clear walkthrough
@@ -1227,9 +1403,168 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Seat / SOUL</th><th>Gemini Model</th><th>Thinking Effort</th><th>Mandate &amp; Veto / Sign-Off Authority</th></tr></thead>
+          <thead><tr><th>Seat / SOUL</th><th>Active Provider</th><th>Assigned Model</th><th>Effort</th><th>Mandate &amp; Veto / Sign-Off Authority</th></tr></thead>
           <tbody id="souls-tbody"></tbody>
         </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ========================================================= TAB 4: AUTOMATION & AI SETUP -->
+  <section id="tab-setup" class="tab">
+
+    <!-- 1. Automation Master Switch & Subsystem Cadence -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Autonomous Desk Controls &amp; Cadence</h3>
+          <div class="card-subtitle">
+            Turn the background <span class="term" data-term="auto_tick">Paper-Soak Daemon</span> and <span class="term" data-term="ai_orchestrator">AI Agent Orchestrator</span> ON or OFF live without touching live-capital locks.
+          </div>
+        </div>
+        <button class="help-btn" onclick="openHelp('automation_controls')">? Help</button>
+      </div>
+
+      <div class="setup-banner" id="master-auto-banner">
+        <div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">Master Automation Switch</div>
+          <div class="card-subtitle" id="master-auto-desc">
+            Governs both the deterministic paper-soak tick daemon and scheduled AI research/retro runs.
+          </div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="cfg-master-enabled" onchange="onAutomationControlChange()" />
+          <span class="toggle-track"></span>
+          <span class="toggle-label" id="cfg-master-label">ON</span>
+        </label>
+      </div>
+
+      <div class="grid-2">
+        <div class="sub-panel">
+          <div class="sub-panel-head">
+            <div>
+              <strong>Plane 1 · Paper-Soak Runtime Daemon</strong>
+              <div class="card-subtitle">Zero-LLM deterministic mark-to-market, risk circuit breakers, and simulated fills.</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="cfg-soak-enabled" onchange="onAutomationControlChange()" />
+              <span class="toggle-track"></span>
+              <span class="toggle-label" id="cfg-soak-label">ON</span>
+            </label>
+          </div>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="cfg-tick-seconds">Auto-Tick Interval (Seconds)</label>
+              <input type="number" id="cfg-tick-seconds" class="ui-input mono" min="10" max="86400" value="60" oninput="markSettingsDirty()" />
+            </div>
+            <div class="field-group">
+              <label>Live Daemon Status</label>
+              <div id="cfg-soak-runtime-status" class="pill info" style="justify-content:center; padding:8px 12px;">CHECKING...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-panel">
+          <div class="sub-panel-head">
+            <div>
+              <strong>Plane 2 · Autonomous AI Desk Orchestrator</strong>
+              <div class="card-subtitle">Scheduled <code>cio-orchestrator</code> R&amp;D sprints and weekly Friday retrospectives.</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="cfg-ai-enabled" onchange="onAutomationControlChange()" />
+              <span class="toggle-track"></span>
+              <span class="toggle-label" id="cfg-ai-label">OFF</span>
+            </label>
+          </div>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="cfg-ai-cadence">R&amp;D Sprint Cadence</label>
+              <select id="cfg-ai-cadence" class="ui-select" onchange="markSettingsDirty()">
+                <option value="weekly">Weekly (Recommended)</option>
+                <option value="daily">Daily Post-Close</option>
+                <option value="manual">Manual Only</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="cfg-max-trials"><span class="term" data-term="trials_n">Max Trials / Sprint</span></label>
+              <input type="number" id="cfg-max-trials" class="ui-input mono" min="1" max="10" value="3" oninput="markSettingsDirty()" />
+            </div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text-sec); cursor:pointer;">
+            <input type="checkbox" id="cfg-weekly-retro" onchange="markSettingsDirty()" />
+            <span>Auto-generate Weekly Friday Retrospective RFC (<code>docs/retros/</code>)</span>
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px; flex-wrap:wrap;">
+        <div class="save-status" id="auto-save-status"></div>
+        <button class="primary-btn" onclick="saveAutomationSettings()">Save &amp; Apply Automation Settings</button>
+      </div>
+    </div>
+
+    <!-- 2. Local CLI Runtimes & Direct Cloud AI API Connections -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">AI Model Providers — Local CLIs &amp; Direct Cloud APIs</h3>
+          <div class="card-subtitle">
+            Connect local CLI subscriptions (<strong>Local Antigravity</strong>, <strong>Claude Code CLI</strong>) or direct API keys (<strong>Gemini</strong>, <strong>Anthropic Claude</strong>, <strong>OpenAI</strong>). Keys save strictly to git-ignored <code>.env</code>.
+          </div>
+        </div>
+        <button class="help-btn" onclick="openHelp('ai_providers')">? Help</button>
+      </div>
+
+      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--accent); margin-bottom:10px;">
+        Local CLI Runtimes (Uses Your Signed-In Local Tooling)
+      </div>
+      <div class="provider-grid" id="local-cli-grid" style="margin-bottom:22px;"></div>
+
+      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--purple); margin-bottom:10px;">
+        Direct Cloud AI API Connections (Stored in Git-Ignored .env Only)
+      </div>
+      <div class="provider-grid" id="cloud-api-grid"></div>
+    </div>
+
+    <!-- 3. Per-Agent Model & Reasoning Effort Definitions -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Per-Agent Model &amp; Reasoning Effort Definitions (All 7 SOULs)</h3>
+          <div class="card-subtitle">
+            Assign any provider, model, and effort level per desk seat — or apply a curated 1-click preset across all 7 positions.
+          </div>
+        </div>
+        <button class="help-btn" onclick="openHelp('agent_routing')">? Help</button>
+      </div>
+
+      <div class="preset-bar">
+        <span style="font-size:12px; color:var(--muted); font-weight:600; margin-right:4px;">1-Click Desk Presets:</span>
+        <button class="ctrl-btn" onclick="applyAgentPreset('antigravity_cli')">Local Antigravity (Gemini 4)</button>
+        <button class="ctrl-btn" onclick="applyAgentPreset('gemini_api')">Google Gemini API</button>
+        <button class="ctrl-btn" onclick="applyAgentPreset('claude_code_cli')">Claude Code CLI</button>
+        <button class="ctrl-btn" onclick="applyAgentPreset('claude_api')">Anthropic Claude API</button>
+        <button class="ctrl-btn" onclick="applyAgentPreset('openai_api')">OpenAI (GPT-5.4 / o3)</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Desk Seat / SOUL</th>
+              <th>Provider</th>
+              <th>Model ID (Curated or Custom)</th>
+              <th>Reasoning Effort</th>
+            </tr>
+          </thead>
+          <tbody id="agent-routing-tbody"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px; flex-wrap:wrap;">
+        <div class="save-status" id="agent-save-status"></div>
+        <button class="primary-btn" onclick="saveAgentRouting()">Save Per-Agent Model Definitions</button>
       </div>
     </div>
 
@@ -1522,8 +1857,14 @@ const GLOSSARY = {
   seat_edu: {
     title: "Quant Educator & Principal Tutor (quant-educator)",
     rfc: "souls/quant-educator.md",
-    body: "Dedicated pedagogical partner (Gemini 4 Carbon · Medium). Translates every trial's statistics, factor alpha, and risk bounds into plain-English worked arithmetic and co-signs Gate 4 Principal Comprehension.",
+    body: "Dedicated pedagogical partner. Translates every trial's statistics, factor alpha, and risk bounds into plain-English worked arithmetic and co-signs Gate 4 Principal Comprehension.",
     guide: "Enforces the Charter's Zero Black Boxes rule"
+  },
+  ai_orchestrator: {
+    title: "Autonomous AI Desk Orchestrator (Plane 2)",
+    rfc: "MF-RFC-0203 §3",
+    body: "Controls scheduled multi-agent R&D sprints (cio-orchestrator -> alpha-researcher -> risk-sentinel) and weekly Friday retrospectives. Separate from Plane 1's deterministic 60s paper-soak loop.",
+    guide: "Capped by Max Trials / Sprint to protect Deflated Sharpe"
   }
 };
 
@@ -1680,6 +2021,32 @@ const HELP_TOPICS = {
       "Click any persona's circular avatar in the top-right stack (or the filter chips below the channel bar) to isolate one seat, toggle between Chronological (#1 -> Latest) and Newest First, or click 'Inspect Trial #X' inside any bubble to jump straight to its interactive graphs on Tab 1."
     ],
     why: "Makes reading the desk's quantitative debate as effortless as scanning a Slack thread—giving you full transparency with zero black-box steps."
+  },
+  automation_controls: {
+    title: "Autonomous Desk Switches & Cadence",
+    what: "Live ON/OFF switches for the two autonomous layers of the micro-fund: Plane 1 (deterministic paper-soak runtime ticking every N seconds) and Plane 2 (scheduled AI agent R&D sprints and Friday retrospectives).",
+    how: [
+      "Flip the Master Automation Switch OFF to immediately pause background ticks without shutting down the Cockpit.",
+      "Keep Max Trials / Sprint small (2-5) so scheduled R&D sprints don't inflate TRIALS N and raise your Luck Sharpe hurdle (SR0)."
+    ],
+    why: "Gives you instant human control over both paper execution frequency and AI research compute while keeping live real-money trading air-gapped."
+  },
+  ai_providers: {
+    title: "Local CLI & Direct Cloud AI Connections",
+    what: "Lets you power your 7 agent SOULs using local signed-in CLI tools (Local Antigravity CLI, Claude Code CLI) or direct API keys (Google Gemini, Anthropic Claude, OpenAI).",
+    how: [
+      "For Local CLIs, click 'Test CLI' to verify your local `agy` or `claude` binary responds, or paste a custom executable path.",
+      "For Cloud APIs, enter your key and click 'Save Key'. Keys are written strictly to your local git-ignored `.env` file and masked on screen — they are never placed in tracked repository files."
+    ],
+    why: "Prevents vendor lock-in and lets you run the desk with whichever local subscription or API provider you prefer."
+  },
+  agent_routing: {
+    title: "Per-Agent Model & Reasoning Effort Routing",
+    what: "Maps each of the 7 micro-fund SOULs to a specific provider, model ID, and reasoning effort tier (Low, Medium, High).",
+    how: [
+      "Use the 1-Click Desk Presets to switch all 7 seats to curated Gemini, Claude, or OpenAI defaults in one click, or mix-and-match providers per seat (for example, o3 High on Risk Sentinel and Claude Sonnet on Systems Architect)."
+    ],
+    why: "Matches heavy reasoning models to high-stakes seats (CIO, Alpha Researcher, Risk Sentinel) and fast, cost-efficient models to routine telemetry (Performance Analyst)."
   }
 };
 
@@ -1700,7 +2067,10 @@ const STATE = {
   dragStartWindow: [0, 0],
   nextTickCountdown: null,
   logAgentFilter: "all",
-  logChronological: true
+  logChronological: true,
+  settings: null,
+  settingsRendered: false,
+  settingsDirty: false
 };
 
 function pct(v) { return (Number(v) * 100).toFixed(2) + "%"; }
@@ -2424,8 +2794,13 @@ async function refreshAll(isBackgroundPoll = false) {
   if (ov.auto_tick && ov.auto_tick.enabled) {
     STATE.nextTickCountdown = ov.auto_tick.next_tick_in_seconds;
     updateAutoTickBadge();
+    const pill = document.getElementById("autotick-pill");
+    if (pill) { pill.className = "pill info term"; }
   } else {
+    STATE.nextTickCountdown = null;
     document.getElementById("autotick-label").textContent = "AUTO-SOAK: PAUSED";
+    const pill = document.getElementById("autotick-pill");
+    if (pill) { pill.className = "pill warn term"; }
   }
 
   const gateTermMap = {
@@ -2498,11 +2873,21 @@ async function refreshAll(isBackgroundPoll = false) {
   document.getElementById("souls-tbody").innerHTML = ov.souls.map(s => `
     <tr>
       <td><strong><code>${s.seat}</code></strong><br/><span class="card-subtitle">${s.title}</span></td>
+      <td><span class="pill info">${s.provider_label || "Local Antigravity CLI"}</span></td>
       <td><span class="pill">${s.model}</span></td>
       <td class="num">${s.effort}</td>
       <td>${enrichTextWithTooltips(s.summary)}</td>
     </tr>
   `).join("");
+
+  if (ov.settings) {
+    STATE.settings = ov.settings;
+    if (!STATE.settingsRendered || !STATE.settingsDirty) {
+      renderSetupTab();
+    } else {
+      updateRuntimeStatusPill();
+    }
+  }
 
   if (!isBackgroundPoll) {
     renderGlossary();
@@ -2526,6 +2911,329 @@ function updateAutoTickBadge() {
   const s = STATE.nextTickCountdown != null ? STATE.nextTickCountdown : ov.auto_tick.interval_seconds;
   document.getElementById("autotick-label").textContent =
     `AUTO-SOAK (${ov.auto_tick.interval_seconds}s) · Next in ${Math.max(0, s)}s`;
+}
+
+/* =========================================================================
+   5. TAB 4: AUTOMATION CONTROLS, LOCAL CLI / CLOUD API & AGENT ROUTING
+   ========================================================================= */
+function markSettingsDirty() {
+  STATE.settingsDirty = true;
+}
+
+function updateRuntimeStatusPill() {
+  const el = document.getElementById("cfg-soak-runtime-status");
+  if (!el || !STATE.overview) return;
+  const at = STATE.overview.auto_tick || {};
+  if (at.enabled) {
+    el.className = "pill safe";
+    el.textContent = `RUNNING · ${at.interval_seconds}s · Ticks: ${at.tick_count || 0}`;
+  } else {
+    el.className = "pill warn";
+    el.textContent = `PAUSED · Ticks: ${at.tick_count || 0}`;
+  }
+}
+
+function onAutomationControlChange() {
+  STATE.settingsDirty = true;
+  const master = document.getElementById("cfg-master-enabled").checked;
+  const soak = document.getElementById("cfg-soak-enabled").checked;
+  const ai = document.getElementById("cfg-ai-enabled").checked;
+
+  document.getElementById("cfg-master-label").textContent = master ? "ON" : "OFF";
+  document.getElementById("cfg-soak-label").textContent = (master && soak) ? "ON" : "PAUSED";
+  document.getElementById("cfg-ai-label").textContent = (master && ai) ? "ON" : "OFF";
+
+  const banner = document.getElementById("master-auto-banner");
+  if (banner) banner.classList.toggle("is-paused", !master);
+}
+
+function renderSetupTab() {
+  const st = STATE.settings;
+  if (!st) return;
+  STATE.settingsRendered = true;
+
+  // 1. Automation switches
+  const auto = st.automation || {};
+  document.getElementById("cfg-master-enabled").checked = !!auto.master_enabled;
+  document.getElementById("cfg-soak-enabled").checked = !!auto.auto_soak_enabled;
+  document.getElementById("cfg-tick-seconds").value = auto.auto_soak_tick_seconds || 60;
+  document.getElementById("cfg-ai-enabled").checked = !!auto.ai_orchestrator_enabled;
+  document.getElementById("cfg-ai-cadence").value = auto.ai_rd_cadence || "weekly";
+  document.getElementById("cfg-max-trials").value = auto.max_trials_per_sprint || 3;
+  document.getElementById("cfg-weekly-retro").checked = !!auto.ai_weekly_retro_enabled;
+  onAutomationControlChange();
+  STATE.settingsDirty = false;
+  updateRuntimeStatusPill();
+
+  // 2. Local CLI & Cloud API provider cards
+  const providers = st.providers || {};
+  const localIds = ["antigravity_cli", "claude_code_cli"];
+  const cloudIds = ["gemini_api", "claude_api", "openai_api"];
+
+  document.getElementById("local-cli-grid").innerHTML = localIds.map(pid => {
+    const p = providers[pid];
+    if (!p) return "";
+    const pillCls = p.ready ? "safe" : "warn";
+    return `
+      <div class="provider-card ${p.ready ? 'is-ready' : ''}">
+        <div class="sub-panel-head">
+          <div>
+            <strong>${p.label}</strong>
+            <div class="card-subtitle">${p.description}</div>
+          </div>
+          <span class="pill ${pillCls}">${p.status_label}</span>
+        </div>
+        <div class="field-group">
+          <label for="cli-path-${pid}">Executable Path Override (Optional — Auto-Detected if Blank)</label>
+          <input type="text" id="cli-path-${pid}" class="ui-input mono"
+                 placeholder="${pid === 'antigravity_cli' ? 'agy (auto-detected from PATH)' : 'claude (auto-detected from PATH)'}"
+                 value="${(p.cli_path || '').replace(/"/g, '&quot;')}" oninput="markSettingsDirty()" />
+        </div>
+        <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted);">
+          Resolved: ${p.resolved_path ? p.resolved_path : "Not found on PATH yet"}
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <label class="toggle-switch">
+            <input type="checkbox" id="prov-en-${pid}" ${p.enabled ? "checked" : ""} onchange="saveSingleProvider('${pid}')" />
+            <span class="toggle-track"></span>
+            <span class="toggle-label">${p.enabled ? "ENABLED" : "DISABLED"}</span>
+          </label>
+          <div style="display:flex; gap:8px;">
+            <button class="ctrl-btn" onclick="saveSingleProvider('${pid}')">Save Path</button>
+            <button class="ctrl-btn active" onclick="probeProvider('${pid}')">Test CLI</button>
+          </div>
+        </div>
+        <div class="provider-probe-out" id="probe-${pid}"></div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("cloud-api-grid").innerHTML = cloudIds.map(pid => {
+    const p = providers[pid];
+    if (!p) return "";
+    const pillCls = p.ready ? "safe" : "warn";
+    return `
+      <div class="provider-card ${p.ready ? 'is-ready' : ''}">
+        <div class="sub-panel-head">
+          <div>
+            <strong>${p.label}</strong>
+            <div class="card-subtitle">${p.description}</div>
+          </div>
+          <span class="pill ${pillCls}">${p.status_label}</span>
+        </div>
+        <div class="field-group">
+          <label for="api-key-${pid}">${p.env_key} (Saved to git-ignored .env)</label>
+          <input type="password" id="api-key-${pid}" class="ui-input mono"
+                 placeholder="${p.api_key_configured ? 'Saved (' + p.api_key_hint + ') — enter new key to replace' : 'Paste ' + p.env_key + '...'}"
+                 autocomplete="off" oninput="markSettingsDirty()" />
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <label class="toggle-switch">
+            <input type="checkbox" id="prov-en-${pid}" ${p.enabled ? "checked" : ""} onchange="saveSingleProvider('${pid}')" />
+            <span class="toggle-track"></span>
+            <span class="toggle-label">${p.enabled ? "ENABLED" : "DISABLED"}</span>
+          </label>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="ctrl-btn" onclick="saveSingleProvider('${pid}')">Save Key</button>
+            ${p.api_key_configured ? `<button class="ctrl-btn" onclick="clearProviderKey('${pid}')">Clear</button>` : ""}
+            <button class="ctrl-btn active" onclick="probeProvider('${pid}')">Test API</button>
+          </div>
+        </div>
+        <div class="provider-probe-out" id="probe-${pid}"></div>
+      </div>
+    `;
+  }).join("");
+
+  // 3. Per-Agent Model Routing Table
+  renderAgentRoutingTable();
+}
+
+function renderAgentRoutingTable() {
+  const st = STATE.settings;
+  if (!st) return;
+  const providers = st.providers || {};
+  const agents = st.agents || {};
+  const seats = st.seats || [];
+  const efforts = st.effort_levels || ["Low", "Medium", "High"];
+  const providerOrder = ["antigravity_cli", "claude_code_cli", "gemini_api", "claude_api", "openai_api"];
+
+  document.getElementById("agent-routing-tbody").innerHTML = seats.map(s => {
+    const seat = s.seat;
+    const cfg = agents[seat] || { provider: "antigravity_cli", model: "Gemini 4 Carbon", effort: "High" };
+    const meta = SEAT_META[seat] || SEAT_META["cio-orchestrator"];
+    const pSpec = providers[cfg.provider] || providers["antigravity_cli"];
+    const models = (pSpec && pSpec.models) ? pSpec.models : [cfg.model];
+    const dlId = `models-dl-${seat}`;
+
+    const providerOpts = providerOrder.map(pid => {
+      const p = providers[pid];
+      if (!p) return "";
+      return `<option value="${pid}" ${cfg.provider === pid ? "selected" : ""}>${p.label}</option>`;
+    }).join("");
+
+    const effortOpts = efforts.map(ef =>
+      `<option value="${ef}" ${cfg.effort === ef ? "selected" : ""}>${ef}</option>`
+    ).join("");
+
+    const modelDatalistOpts = models.map(m => `<option value="${m}"></option>`).join("");
+
+    return `
+      <tr>
+        <td>
+          <div style="display:flex; align-items:center; gap:9px;">
+            <span class="persona-chip-dot" style="--seat-color:${meta.color}; width:10px; height:10px;"></span>
+            <div>
+              <strong>${meta.name}</strong>
+              <div class="card-subtitle"><code>${seat}</code></div>
+            </div>
+          </div>
+        </td>
+        <td>
+          <select id="ag-prov-${seat}" class="ui-select" onchange="onAgentProviderChange('${seat}')">
+            ${providerOpts}
+          </select>
+        </td>
+        <td>
+          <input type="text" id="ag-model-${seat}" list="${dlId}" class="ui-input mono"
+                 value="${(cfg.model || '').replace(/"/g, '&quot;')}" oninput="markSettingsDirty()" />
+          <datalist id="${dlId}">${modelDatalistOpts}</datalist>
+        </td>
+        <td>
+          <select id="ag-effort-${seat}" class="ui-select mono" onchange="markSettingsDirty()">
+            ${effortOpts}
+          </select>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function onAgentProviderChange(seat) {
+  STATE.settingsDirty = true;
+  const st = STATE.settings;
+  if (!st) return;
+  const newProv = document.getElementById(`ag-prov-${seat}`).value;
+  const preset = (st.presets && st.presets[newProv] && st.presets[newProv][seat]) || null;
+  const pSpec = st.providers && st.providers[newProv];
+  const models = (pSpec && pSpec.models) ? pSpec.models : [];
+
+  const dl = document.getElementById(`models-dl-${seat}`);
+  if (dl) dl.innerHTML = models.map(m => `<option value="${m}"></option>`).join("");
+  if (preset) {
+    document.getElementById(`ag-model-${seat}`).value = preset.model;
+    document.getElementById(`ag-effort-${seat}`).value = preset.effort;
+  } else if (models.length) {
+    document.getElementById(`ag-model-${seat}`).value = models[0];
+  }
+}
+
+function applyAgentPreset(presetKey) {
+  const st = STATE.settings;
+  if (!st || !st.presets || !st.presets[presetKey]) return;
+  const preset = st.presets[presetKey];
+  STATE.settings.agents = JSON.parse(JSON.stringify(preset));
+  renderAgentRoutingTable();
+  STATE.settingsDirty = true;
+  document.getElementById("agent-save-status").textContent =
+    `Loaded '${presetKey}' curated defaults — click "Save Per-Agent Model Definitions" to persist.`;
+}
+
+async function postSettingsUpdate(payload, statusElId, successMsg) {
+  const statusEl = statusElId ? document.getElementById(statusElId) : null;
+  if (statusEl) statusEl.textContent = "Saving...";
+  const res = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    if (statusEl) statusEl.textContent = "Error saving settings.";
+    return;
+  }
+  const data = await res.json();
+  STATE.settings = data.settings;
+  STATE.settingsDirty = false;
+  if (STATE.overview) {
+    STATE.overview.auto_tick = data.auto_tick;
+    STATE.overview.souls = data.souls;
+    STATE.overview.settings = data.settings;
+  }
+  renderSetupTab();
+  await refreshAll(true);
+  if (statusEl) statusEl.textContent = successMsg;
+}
+
+async function saveAutomationSettings() {
+  const payload = {
+    automation: {
+      master_enabled: document.getElementById("cfg-master-enabled").checked,
+      auto_soak_enabled: document.getElementById("cfg-soak-enabled").checked,
+      auto_soak_tick_seconds: Number(document.getElementById("cfg-tick-seconds").value || 60),
+      ai_orchestrator_enabled: document.getElementById("cfg-ai-enabled").checked,
+      ai_rd_cadence: document.getElementById("cfg-ai-cadence").value,
+      max_trials_per_sprint: Number(document.getElementById("cfg-max-trials").value || 3),
+      ai_weekly_retro_enabled: document.getElementById("cfg-weekly-retro").checked
+    }
+  };
+  await postSettingsUpdate(payload, "auto-save-status", "Saved & applied live to background scheduler.");
+}
+
+async function saveSingleProvider(pid) {
+  const enEl = document.getElementById(`prov-en-${pid}`);
+  const pathEl = document.getElementById(`cli-path-${pid}`);
+  const keyEl = document.getElementById(`api-key-${pid}`);
+  const pObj = { enabled: enEl ? enEl.checked : false };
+  if (pathEl) pObj.cli_path = pathEl.value.trim();
+  if (keyEl && keyEl.value.trim()) pObj.api_key = keyEl.value.trim();
+  await postSettingsUpdate({ providers: { [pid]: pObj } }, null, "");
+  const out = document.getElementById(`probe-${pid}`);
+  if (out) {
+    out.className = "provider-probe-out show ok";
+    out.textContent = keyEl && keyEl.value.trim()
+      ? "API key saved securely to git-ignored .env (masked on screen)."
+      : "Provider settings saved.";
+  }
+}
+
+async function clearProviderKey(pid) {
+  await postSettingsUpdate({ providers: { [pid]: { clear_api_key: true, enabled: false } } }, null, "");
+  const out = document.getElementById(`probe-${pid}`);
+  if (out) {
+    out.className = "provider-probe-out show";
+    out.textContent = "API key cleared from local .env.";
+  }
+}
+
+async function probeProvider(pid) {
+  const out = document.getElementById(`probe-${pid}`);
+  if (out) {
+    out.className = "provider-probe-out show";
+    out.textContent = "Probing connection...";
+  }
+  const res = await fetch("/api/providers/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider_id: pid })
+  });
+  const data = await res.json();
+  if (out) {
+    out.className = "provider-probe-out show " + (data.ok ? "ok" : "err");
+    out.textContent = (data.ok ? "OK: " : "CHECK: ") + (data.detail || "Done");
+  }
+}
+
+async function saveAgentRouting() {
+  const seats = (STATE.settings && STATE.settings.seats) || [];
+  const agents = {};
+  seats.forEach(s => {
+    const seat = s.seat;
+    agents[seat] = {
+      provider: document.getElementById(`ag-prov-${seat}`).value,
+      model: document.getElementById(`ag-model-${seat}`).value.trim(),
+      effort: document.getElementById(`ag-effort-${seat}`).value
+    };
+  });
+  await postSettingsUpdate({ agents }, "agent-save-status", "Saved per-agent model & effort definitions across all 7 SOULs.");
 }
 
 // 1-second local countdown + silent background telemetry sync every 15s
