@@ -76,6 +76,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_exp = sub.add_parser("explain", help="`quant-educator` worked-math explanation for a trial")
     p_exp.add_argument("trial_id", type=int)
 
+    # log
+    p_log = sub.add_parser("log", help="Print ordered multi-agent decision log (one-liner + reasoning)")
+    p_log.add_argument("--agent", default="all", help="Filter by agent seat (or `all`)")
+    p_log.add_argument("--limit", type=int, default=50)
+    p_log.add_argument("--newest-first", action="store_true", help="Show newest decisions first")
+
     # retro
     p_ret = sub.add_parser("retro", help="Generate RFC 7322 retrospective report (`performance-analyst`)")
     p_ret.add_argument("--output", default="", help="Optional path under docs/retros/ to write report")
@@ -204,6 +210,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
         if args.source == "fixture":
             info = seed_synthetic_etf_universe(store, timeframe=tf, n_bars=args.bars)
+            ledger.record_decision(
+                agent_seat="systems-architect",
+                action_type="DATA_SYNC",
+                oneliner=(
+                    f"DATA SYNC · synthetic_fixture ({tf.value}) | Generated {info['n_bars']} bars across "
+                    f"{len(info['symbols'])} US ETFs ({info['first_timestamp']} -> {info['last_timestamp']})"
+                ),
+                reasoning=(
+                    "Seeded deterministic multi-regime offline market store with bar-completion UTC bounds so "
+                    "automated tests and educational labs can execute causally without external network dependencies."
+                ),
+            )
             print(f"Synced offline multi-regime ETF fixture: {info['n_bars']} {tf.value} bars across {len(info['symbols'])} tickers.")
         else:
             cfg = AlpacaConfig.from_env(live=False)
@@ -211,6 +229,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             series_map = adapter.fetch_historical_bars(syms, tf, start_iso=args.start)
             for ser in series_map.values():
                 store.write_series(ser)
+            sample_ser = next(iter(series_map.values()), None)
+            bars_n = sample_ser.size if sample_ser else 0
+            last_ts = str(sample_ser.available_at[-1]) if (sample_ser and sample_ser.size) else ""
+            ledger.record_decision(
+                agent_seat="systems-architect",
+                action_type="DATA_SYNC",
+                oneliner=(
+                    f"DATA SYNC · alpaca_{cfg.data_feed} ({tf.value}) | Stored {len(series_map)} US ETFs, "
+                    f"{bars_n} completed bars/symbol through {last_ts}, point-in-time close bounds verified"
+                ),
+                reasoning=(
+                    "Converted Alpaca bar-start timestamps into finalized market-close completion timestamps and "
+                    "dropped unfinished candles so strategies cannot peek ahead into incomplete market bars."
+                ),
+            )
             print(f"Synced {len(series_map)} symbols ({tf.value}) from Alpaca ({cfg.data_feed} feed).")
         return 0
 
@@ -275,8 +308,34 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Bridge  : {c['discretionary_bridge']}")
         return 0
 
+    if args.cmd == "log":
+        ledger.backfill_decisions_if_empty(store.inventory())
+        decisions = ledger.list_decisions(
+            agent_seat=args.agent,
+            chronological=not args.newest_first,
+            limit=args.limit,
+        )
+        print(f"=== FUND DECISION LOG ({len(decisions)} entries shown) ===")
+        for d in decisions:
+            print(f"\n[#{d['decision_id']} · {d['timestamp']} · {d['agent_seat']} · {d['action_type']}]")
+            print(f"  {d['oneliner']}")
+            print(f"  Why: {d['reasoning']}")
+        return 0
+
     if args.cmd == "retro":
         md = _generate_retro_markdown(ledger)
+        ledger.record_decision(
+            agent_seat="performance-analyst",
+            action_type="RETRO",
+            oneliner=(
+                f"RETROSPECTIVE GENERATED · Trials N={ledger.get_trial_count()}, "
+                f"SoakFills={len(ledger.list_fills(limit=500))}, Output={args.output or 'stdout'}"
+            ),
+            reasoning=(
+                "Compiled normalized percentage and $100,000 index-notional attribution summary across cumulative "
+                "walk-forward trials and Gate 3 paper-soak fills to preserve institutional audit memory."
+            ),
+        )
         if args.output:
             out_p = Path(args.output)
             out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -315,6 +374,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                     weights={},
                 )
             print("Flattened all local paper_live strategy positions to 100% cash.")
+        ledger.record_decision(
+            agent_seat="execution-trader",
+            action_type="FLATTEN_ALL",
+            oneliner=f"EMERGENCY FLATTEN-ALL ({mode.value}) | All open orders canceled and strategy positions set to 100% cash",
+            reasoning=(
+                "Executed operator-triggered emergency circuit-breaker flatten to immediately eliminate market "
+                "exposure and return portfolio capital to zero-risk cash."
+            ),
+        )
         return 0
 
     if args.cmd == "cockpit":

@@ -2,7 +2,7 @@
 Micro-Fund Working Group                Systems Architect & Quant Educator
 Request for Comments: MF-RFC-0203                     Quant Micro-Fund
 Category: Standards Track                                  December 2026
-Status: Active (v1.1 Unified High-Contrast UX & Auto-Tick)
+Status: Active (v1.2 Unified Desk, Fund Decision Log & Auto-Tick)
 ```
 
 # CLI Operations and Local Web Cockpit Specification
@@ -55,6 +55,7 @@ The CLI exposes the deterministic lifecycle commands:
 - `fund soak step [--mode paper_live|alpaca_paper] [--strategy <id|all>]`: Executes one deterministic forward simulation tick.
 - `fund retro [--output ...]`: Generates an `[MF-RFC-0001]`-compliant normalized retrospective report.
 - `fund explain <trial_id>`: Prints a `quant-educator` worked-arithmetic walkthrough.
+- `fund log [--agent <seat>] [--limit 50]`: Prints the chronological `agent_decisions` stream (one-liner + one-paragraph reasoning).
 - `fund flatten-all [--mode paper_live|alpaca_paper|alpaca_live]`: Emergency circuit-breaker flatten.
 - `fund cockpit [--host 127.0.0.1] [--port 8765] [--tick-seconds 60]`: Starts the local Web Cockpit server and background paper-soak scheduler.
 
@@ -62,7 +63,7 @@ The CLI exposes the deterministic lifecycle commands:
 
 ## 3. Local Web Cockpit Architecture (`fund.cockpit`)
 
-`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/souls`) serving a high-contrast dark obsidian single-page interface (`#04060a` canvas, `#0a0f1a` cards, crisp `#f8fafc` typography, generous spacing) structured into **two tabs**:
+`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/decisions`, `/api/souls`) serving a high-contrast dark obsidian single-page interface (`#030509` canvas, `#090e18` cards, crisp `#f8fafc` typography, generous spacing) structured into **three tabs**:
 
 1. **Tab 1 — `Fund Desk` (Unified Single-Screen Command & Research View)**:
    - **Selected Trial & Live Soak KPI Strip**: Dynamically updates to reflect the currently selected trial alongside live Gate 3 paper-soak equity.
@@ -72,7 +73,12 @@ The CLI exposes the deterministic lifecycle commands:
    - **Research Trial Selector (`1..N`)**: Selecting any trial row updates the KPIs, interactive charts, Risk Sentinel audit breakdown, and Academy worked-math cards in place without changing tabs.
    - **Risk Sentinel Gate 2 Red-Team Audit & 5-Gate Strategy Pipeline**: Side-by-side/stacked visibility into every check (`PASS`/`VETO`) and each strategy's current Gate (`Gate 0`–`Gate 4`).
    - **Gate 3 Paper-Soak NAV & Implementation Shortfall Blotter**: Live telemetry fed automatically by the background soak scheduler.
-2. **Tab 2 — `Quant Academy & Desk SOULs`**:
+2. **Tab 2 — `Fund Log` (Chronological Multi-Agent Decision Stream)**:
+   - Displays every decision made by every Desk Agent in sequence (`agent_decisions` `[MF-RFC-0201, Section 3]`), filterable by agent seat and order (`Chronological` vs. `Newest First`).
+   - **Strict Two-Part Entry Format**:
+     1. **Data-Complete One-Liner**: Contains timestamp, sequence `#`, agent seat badge, action verdict, and all critical quantitative metrics (tickers, weights, trial `#`, Sharpe/t-stat/DSR/Alpha/MaxDD, fill price/spread/impact/shortfall, or gate transition).
+     2. **Single-Paragraph Reasoning**: Expands strictly on *why* the agent reached that decision (causal logic, regime/stationarity diagnosis, risk trade-off, or friction guard) without duplicating raw numbers needlessly.
+3. **Tab 3 — `Quant Academy & Desk SOULs`**:
    - Live `quant-educator` worked-arithmetic walkthrough cards synced to the selected trial, an interactive searchable Quantitative Glossary, and the 7 Micro-Fund SOUL governance cards.
 
 ---

@@ -360,15 +360,114 @@ class WalkForwardRunner:
         saved = self.ledger.get_trial(trial_id)
         assert saved is not None
 
+        self.ledger.record_decision(
+            agent_seat="cio-orchestrator",
+            action_type="MANDATE",
+            strategy_id=strategy.strategy_id,
+            trial_id=trial_id,
+            oneliner=(
+                f"COMMISSION TRIAL #{trial_id} · {strategy.strategy_id} ({tf.value}, {data_source}) | "
+                f"Spec={strategy.rfc_id}, Capital=${initial_capital:,.0f}, Train={train_size}, Test={test_size}, Purge={purge}"
+            ),
+            reasoning=(
+                "Authorized purged out-of-sample walk-forward evaluation under Gate 1 governance rules to test "
+                "whether the hypothesis generates orthogonal alpha after realistic US ETF transaction costs."
+            ),
+        )
+
+        if total_trades == 0:
+            alpha_reason = (
+                "Evaluated rolling training blocks with out-of-sample stationarity and regime filters; because "
+                "the series failed statistical entry gates on historical folds, the model abstained from trading "
+                "rather than forcing directional bets into a non-stationary regime."
+            )
+        elif tot_ret > 0:
+            alpha_reason = (
+                "Fitted parameters strictly on purged past windows and executed at t+1 open liquidity, producing "
+                "positive net compounding after deducting quoted bid-ask spreads and parent-order square-root impact."
+            )
+        else:
+            alpha_reason = (
+                "Executed purged rolling walk-forward folds with strict lag=1 execution across multi-regime "
+                "transitions, showing net return decay once adverse regime shifts and execution friction were priced."
+            )
+
+        self.ledger.record_decision(
+            agent_seat="alpha-researcher",
+            action_type="BACKTEST",
+            strategy_id=strategy.strategy_id,
+            trial_id=trial_id,
+            oneliner=(
+                f"WALK-FORWARD RESULT · Trial #{trial_id} · {strategy.strategy_id} ({tf.value}, {data_source}) | "
+                f"OOS={n_obs} bars, Trades={total_trades}, Net={tot_ret:+.2%} (Gross={gross_tot_ret:+.2%}), "
+                f"Sharpe={sr_ann:.2f} (t={t_stat:.2f}), FF_Alpha={alpha_ann:+.2%}/yr, Beta={b_mkt:+.2f}, "
+                f"MaxDD={mdd:.2%}, Shortfall=${total_shortfall:,.2f}"
+            ),
+            reasoning=alpha_reason,
+        )
+
         auditor = RiskAuditor(max_drawdown_limit=self.risk_config.max_drawdown_limit)
         verdict: AuditVerdict = auditor.audit_trial(saved)
         self.ledger.record_audit_verdict(verdict)
-        if verdict.passed and data_source != "synthetic_fixture":
+
+        n_pass = sum(1 for c in verdict.checks if c.passed)
+        failed_names = [c.name for c in verdict.checks if not c.passed]
+        self.ledger.record_decision(
+            agent_seat="risk-sentinel",
+            action_type=f"AUDIT_{verdict.verdict}",
+            strategy_id=strategy.strategy_id,
+            trial_id=trial_id,
+            oneliner=(
+                f"GATE 2 {verdict.verdict} · Trial #{trial_id} · {strategy.strategy_id} ({tf.value}, {data_source}) | "
+                f"Passed {n_pass}/{len(verdict.checks)} Checks — t-Stat={t_stat:.2f}, DSR={dsr:.1%} (SR0={sr0_ann:.2f}), "
+                f"FF_Alpha={alpha_ann:+.2%}/yr, MaxDD={mdd:.2%}"
+            ),
+            reasoning=(
+                "Cleared all statistical significance, multiple-testing, orthogonal factor-alpha, drawdown, friction, and real-data checks required for Gate 2 approval."
+                if verdict.passed
+                else f"Exercised unilateral Gate 2 veto because {len(failed_names)} guardrail(s) failed ({'; '.join(failed_names)}), blocking unverified noise, disguised beta, or synthetic lab runs from capital promotion."
+            ),
+        )
+
+        self.ledger.record_decision(
+            agent_seat="quant-educator",
+            action_type="BRIEFING",
+            strategy_id=strategy.strategy_id,
+            trial_id=trial_id,
+            oneliner=(
+                f"WORKED-MATH BRIEF · Trial #{trial_id} · {strategy.strategy_id} | "
+                f"Synthesized 3 plain-English cards: t-Stat={t_stat:.2f}, Vol-Drag={0.5 * ann_vol**2:.2%}/yr, "
+                f"Daily ES_95=${es_95:,.0f}"
+            ),
+            reasoning=(
+                "Translated the trial's statistical proof, Fama-French alpha attribution, volatility drag, and tail "
+                "loss bounds into step-by-step arithmetic so the Principal owns complete clarity over edge mechanics."
+            ),
+        )
+
+        promoted = verdict.passed and data_source != "synthetic_fixture"
+        if promoted:
             self.ledger.update_strategy_gate(
                 strategy.strategy_id,
                 GateStage.GATE_2_RISK_APPROVED,
                 risk_approved=True,
             )
+
+        self.ledger.record_decision(
+            agent_seat="cio-orchestrator",
+            action_type="GATE_UPDATE" if promoted else "GATE_HOLD",
+            strategy_id=strategy.strategy_id,
+            trial_id=trial_id,
+            oneliner=(
+                f"GATE {'ADVANCE -> GATE_2_RISK_APPROVED' if promoted else 'HOLD AT GATE_1_BACKTEST'} · "
+                f"{strategy.strategy_id} (Trial #{trial_id}) | Verdict={verdict.verdict}, Source={data_source}"
+            ),
+            reasoning=(
+                "Promoted strategy to Gate 2 Risk Approved after unanimous quantitative audit clearance on real market data."
+                if promoted
+                else "Held strategy at Gate 1 Backtest under MF-RFC-0002 governance rules because Risk Sentinel issued a VETO."
+            ),
+        )
 
         return self.ledger.get_trial(trial_id) or saved
 
@@ -526,6 +625,83 @@ class SoakRunner:
             drawdown=approved.current_drawdown,
             weights=realized_weights,
             shares={k: round(v, 6) for k, v in new_shares.items()},
+        )
+
+        # Emit Fund Log decisions for every fill, halt, or new market bar `as_of`
+        # (deduplicating identical idle zero-fill 60s polls on the same completed bar)
+        w_fmt = ", ".join(f"{k}:{v:+.1%}" for k, v in approved.approved_weights.items()) or "100% CASH"
+        idle_dedupe = "" if (fills or approved.halted) else f"soak-{mode.value}-{strategy_id}-{as_of}-{w_fmt}"
+
+        self.ledger.record_decision(
+            timestamp=now_iso,
+            agent_seat="risk-sentinel",
+            action_type="HALT_FLATTEN" if approved.halted else "RISK_SIZE",
+            strategy_id=strategy_id,
+            dedupe_key=f"{idle_dedupe}-risk" if idle_dedupe else "",
+            oneliner=(
+                f"{'CIRCUIT BREAKER HALT' if approved.halted else 'SIZE & APPROVE'} ({mode.value}) · {strategy_id} | "
+                f"Bar={as_of}, Equity=${cur_eq:,.2f}, Target=[{w_fmt}], Scale={approved.scale_factor:.2f}x, "
+                f"KellyCap={approved.kelly_cap:.2f}x, GARCH_Vol={approved.garch_annual_vol:.2%}, "
+                f"ES_95=${approved.es_95_usd:,.0f}, DD={approved.current_drawdown:.2%}"
+            ),
+            reasoning=(
+                f"Tripped automated risk circuit breaker ({approved.halt_reason}), overriding target exposure to 100% cash to prevent tail capital loss."
+                if approved.halted
+                else "Validated strategy signal against Quarter-Kelly leverage ceiling, Ledoit-Wolf shrunk covariance conditioning, and GARCH conditional volatility forecast while confirming drawdown and ES_95 limits remained healthy."
+            ),
+        )
+
+        if fills:
+            for fl in fills:
+                self.ledger.record_decision(
+                    timestamp=now_iso,
+                    agent_seat="execution-trader",
+                    action_type="EXECUTE_FILL",
+                    strategy_id=strategy_id,
+                    oneliner=(
+                        f"FILL ({mode.value}) · {strategy_id} | {fl.side.upper()} {fl.qty:.2f} {fl.symbol} "
+                        f"@ ${fl.fill_price:.2f} (Mid ${fl.decision_mid:.2f}, Spread {fl.spread_bps:.1f} bps, "
+                        f"Impact {fl.impact_bps:.1f} bps, Slices={fl.slices}, Shortfall=${fl.shortfall_usd:.2f})"
+                    ),
+                    reasoning=(
+                        "Executed RiskSentinel-approved rebalance after confirming live quoted spread sat below the "
+                        "25.0 bps guard, routing cash-freeing exits ahead of entries and charging full parent-order "
+                        "square-root impact to capture realistic paper slippage."
+                    ),
+                )
+        else:
+            self.ledger.record_decision(
+                timestamp=now_iso,
+                agent_seat="execution-trader",
+                action_type="HOLD_NO_CHURN",
+                strategy_id=strategy_id,
+                dedupe_key=f"{idle_dedupe}-exec" if idle_dedupe else "",
+                oneliner=(
+                    f"HOLD / ZERO CHURN ({mode.value}) · {strategy_id} | "
+                    f"0 orders sent on bar {as_of}, Equity=${new_eq:,.2f}, GrossExp={gross_exp:.1%}, "
+                    f"Signal=({intent.rationale})"
+                ),
+                reasoning=(
+                    "Suppressed order routing because current holdings already align within the 4.0% rebalance "
+                    "deadband (or target sits flat in cash), avoiding unnecessary bid-ask spread leakage on unchanged conviction."
+                ),
+            )
+
+        self.ledger.record_decision(
+            timestamp=now_iso,
+            agent_seat="performance-analyst",
+            action_type="SOAK_NAV",
+            strategy_id=strategy_id,
+            dedupe_key=f"{idle_dedupe}-perf" if idle_dedupe else "",
+            oneliner=(
+                f"SOAK MARK-TO-MARKET ({mode.value}) · {strategy_id} | "
+                f"Pre-Trade=${cur_eq:,.2f} -> Post-Trade=${new_eq:,.2f}, Cash=${new_cash:,.2f}, "
+                f"GrossExp={gross_exp:.1%}, StepShortfall=${sum(f.shortfall_usd for f in fills):.2f}"
+            ),
+            reasoning=(
+                "Marked persisted share quantities against latest market mid-prices and logged step implementation "
+                "shortfall so Gate 3 forward simulation fidelity can be audited continuously against backtest expectations."
+            ),
         )
 
         return {

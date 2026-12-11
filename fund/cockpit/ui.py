@@ -472,6 +472,81 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
   }
   .glossary-card strong { color: var(--accent); font-size: 13.5px; }
 
+  /* Fund Decision Log Stream */
+  .log-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .decision-stream { display: flex; flex-direction: column; gap: 14px; }
+  .decision-entry {
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 11px;
+    padding: 16px 20px;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .decision-entry:hover { background: var(--panel-hover); }
+  .decision-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .decision-meta-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .decision-seq {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .decision-time {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .decision-oneliner {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    background: #050811;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 13px;
+    margin-bottom: 10px;
+    line-height: 1.55;
+    overflow-x: auto;
+  }
+  .decision-reasoning {
+    font-size: 13.5px;
+    color: var(--text-sec);
+    line-height: 1.65;
+    margin: 0;
+  }
+  .seat-cio          { border-left-color: #38bdf8; }
+  .seat-alpha        { border-left-color: #c084fc; }
+  .seat-risk-veto    { border-left-color: #fb7185; }
+  .seat-risk-pass    { border-left-color: #4ade80; }
+  .seat-exec         { border-left-color: #fbbf24; }
+  .seat-perf         { border-left-color: #2dd4bf; }
+  .seat-edu          { border-left-color: #818cf8; }
+  .seat-sys          { border-left-color: #94a3b8; }
+
   /* Help Modal */
   .modal-backdrop {
     position: fixed;
@@ -542,7 +617,8 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
 <nav>
   <div class="nav-tabs">
     <button id="btn-tab-desk" class="tab-btn active" onclick="switchTab('desk', this)">1. Fund Desk</button>
-    <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)">2. Quant Academy &amp; Desk SOULs</button>
+    <button id="btn-tab-log" class="tab-btn" onclick="switchTab('log', this)">2. Fund Log <span id="log-count-badge" style="font-family:var(--mono); font-size:11.5px; opacity:0.8;">(0)</span></button>
+    <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)">3. Quant Academy &amp; Desk SOULs</button>
   </div>
   <div style="font-size:12.5px; color:var(--muted);">
     Hover any <span class="term" data-term="sharpe">dotted term</span> for instant definition · Click <strong>?</strong> on any box for a clear walkthrough
@@ -785,7 +861,33 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
 
   </section>
 
-  <!-- ========================================================= TAB 2: QUANT ACADEMY & DESK SOULS -->
+  <!-- ========================================================= TAB 2: FUND DECISION LOG -->
+  <section id="tab-log" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Ordered Multi-Agent Fund Decision Log (<span id="log-header-count">0</span> Decisions)</h3>
+          <div class="card-subtitle">
+            Every decision made across all 7 micro-fund SOULs in exact sequence — critical metrics on the one-liner, causal reasoning in the single paragraph below.
+          </div>
+        </div>
+        <button class="help-btn" onclick="openHelp('fund_log')">? Help</button>
+      </div>
+
+      <div class="log-toolbar">
+        <div class="log-filters" id="log-agent-filters"></div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button class="ctrl-btn active" id="log-order-btn" onclick="toggleLogOrder()">
+            Order: Chronological (#1 &rarr; Latest)
+          </button>
+        </div>
+      </div>
+
+      <div class="decision-stream" id="decision-stream"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= TAB 3: QUANT ACADEMY & DESK SOULS -->
   <section id="tab-academy" class="tab">
 
     <div class="card">
@@ -1076,6 +1178,48 @@ const GLOSSARY = {
     rfc: "MF-RFC-0002 §4",
     body: "Requires Quant Educator comprehension co-sign ('Zero Black Boxes') plus your explicit manual key/env unlock, starting with a small pilot allocation and armed circuit breakers.",
     guide: "Final stage — strictly locked by Human Principal"
+  },
+  seat_cio: {
+    title: "CIO & Chief of Staff (cio-orchestrator)",
+    rfc: "souls/cio-orchestrator.md",
+    body: "Chairs the Investment Committee (Gemini 4 Carbon · High). Commissions research trials, enforces Doc-First governance, and holds or advances strategies across Gates 0-4.",
+    guide: "Cannot override a Risk Sentinel VETO or unlock live capital"
+  },
+  seat_alpha: {
+    title: "Quantitative Alpha Researcher (alpha-researcher)",
+    rfc: "souls/alpha-researcher.md",
+    body: "Empirical time-series researcher (Gemini 4 Carbon · High). Formulates hypotheses, fits purged walk-forward folds, and logs 100% of trials N. Proposes; never self-approves.",
+    guide: "Enforces strict lag >= 1 causal execution"
+  },
+  seat_risk: {
+    title: "Chief Risk & Validation Officer (risk-sentinel)",
+    rfc: "souls/risk-sentinel.md",
+    body: "Independent Red-Team auditor (Gemini 4 Carbon · High) with unilateral Gate 2/3 VETO authority. Enforces t-Stat >= 2.0, Deflated Sharpe, Fama-French alpha, Half/Quarter-Kelly caps, and drawdown/ES_95 circuit breakers.",
+    guide: "Holds unilateral VETO power over capital promotion"
+  },
+  seat_sys: {
+    title: "Platform & Data Systems Architect (systems-architect)",
+    rfc: "souls/systems-architect.md",
+    body: "Quantitative software & data engineer (Gemini 4 Neon · High). Maintains point-in-time market stores, bar-completion UTC bounds, append-only SQLite audit triggers, and Cockpit infrastructure.",
+    guide: "Guarantees backtest-to-live single-codepath parity"
+  },
+  seat_exec: {
+    title: "Execution & Microstructure Specialist (execution-trader)",
+    rfc: "souls/execution-trader.md",
+    body: "Order routing & transaction cost lead (Gemini 4 Neon · Medium/High). Enforces 25 bps spread guards, rebalance deadbands to stop churn, parent-order square-root impact, and Implementation Shortfall tracking.",
+    guide: "Stops theoretical alpha from leaking to bid-ask spreads"
+  },
+  seat_perf: {
+    title: "Performance Analyst & Retro Auditor (performance-analyst)",
+    rfc: "souls/performance-analyst.md",
+    body: "Portfolio scorekeeper (Gemini 4 Hydrogen · Medium). Marks persisted paper-soak share holdings to market, monitors shortfall drift against walk-forward expectations, and drafts retrospective RFCs.",
+    guide: "Maintains institutional audit memory"
+  },
+  seat_edu: {
+    title: "Quant Educator & Principal Tutor (quant-educator)",
+    rfc: "souls/quant-educator.md",
+    body: "Dedicated pedagogical partner (Gemini 4 Carbon · Medium). Translates every trial's statistics, factor alpha, and risk bounds into plain-English worked arithmetic and co-signs Gate 4 Principal Comprehension.",
+    guide: "Enforces the Charter's Zero Black Boxes rule"
   }
 };
 
@@ -1223,6 +1367,15 @@ const HELP_TOPICS = {
       "Notice how Alpha Researcher proposes signals, Risk Sentinel holds unilateral veto power, Execution Trader guards slippage, and Quant Educator co-signs your comprehension before Gate 4."
     ],
     why: "Prevents confirmation bias by ensuring no single agent designs a strategy and approves its own risk."
+  },
+  fund_log: {
+    title: "Ordered Multi-Agent Fund Decision Log",
+    what: "An append-only, strictly ordered institutional log recording every decision made by every agent seat across data ingestion, walk-forward backtests, Gate 2 risk audits, Gate 3 paper-soak sizing/execution, and retrospectives.",
+    how: [
+      "Each entry has two strict parts: (1) a monospace One-Liner carrying all critical numbers (tickers, weights, Sharpe, t-Stat, DSR, Alpha, MaxDD, prices, spread, impact, shortfall, or gate state), and (2) one clean paragraph below explaining WHY the agent made that decision.",
+      "Filter by any specific agent seat at the top (e.g., risk-sentinel or execution-trader), toggle between Chronological (#1 -> Latest) and Newest First, or click 'Inspect Trial #X' on any research entry to jump straight to its interactive graphs on Tab 1."
+    ],
+    why: "Gives you complete end-to-end auditability over how the desk thinks, debates, sizes risk, and protects capital—with zero hidden black-box steps."
   }
 };
 
@@ -1241,7 +1394,9 @@ const STATE = {
   isDragging: false,
   dragStartX: 0,
   dragStartWindow: [0, 0],
-  nextTickCountdown: null
+  nextTickCountdown: null,
+  logAgentFilter: "all",
+  logChronological: true
 };
 
 function pct(v) { return (Number(v) * 100).toFixed(2) + "%"; }
@@ -1686,6 +1841,103 @@ function renderGlossary() {
   `).join("");
 }
 
+const SEAT_META = {
+  "cio-orchestrator":    { term: "seat_cio",   cls: "seat-cio",       pill: "info" },
+  "alpha-researcher":    { term: "seat_alpha", cls: "seat-alpha",     pill: "" },
+  "risk-sentinel":       { term: "seat_risk",  cls: "seat-risk-pass", pill: "safe" },
+  "systems-architect":   { term: "seat_sys",   cls: "seat-sys",       pill: "" },
+  "execution-trader":    { term: "seat_exec",  cls: "seat-exec",      pill: "warn" },
+  "performance-analyst": { term: "seat_perf",  cls: "seat-perf",      pill: "" },
+  "quant-educator":      { term: "seat_edu",   cls: "seat-edu",       pill: "" }
+};
+
+function setLogAgentFilter(seat) {
+  STATE.logAgentFilter = seat;
+  renderDecisionLog();
+}
+
+function toggleLogOrder() {
+  STATE.logChronological = !STATE.logChronological;
+  const btn = document.getElementById("log-order-btn");
+  btn.textContent = STATE.logChronological
+    ? "Order: Chronological (#1 → Latest)"
+    : "Order: Newest First (Latest → #1)";
+  renderDecisionLog();
+}
+
+async function jumpToTrialFromLog(trialId) {
+  await selectTrial(trialId, false);
+  switchTab("desk", document.getElementById("btn-tab-desk"));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderDecisionLog() {
+  const ov = STATE.overview;
+  if (!ov) return;
+  const allDecs = ov.decisions || [];
+  const totalCount = ov.decision_count != null ? ov.decision_count : allDecs.length;
+
+  document.getElementById("log-count-badge").textContent = `(${totalCount})`;
+  document.getElementById("log-header-count").textContent = String(totalCount);
+
+  const seats = [
+    "all",
+    "cio-orchestrator",
+    "alpha-researcher",
+    "risk-sentinel",
+    "execution-trader",
+    "performance-analyst",
+    "quant-educator",
+    "systems-architect"
+  ];
+  document.getElementById("log-agent-filters").innerHTML = seats.map(s => {
+    const cnt = s === "all" ? allDecs.length : allDecs.filter(d => d.agent_seat === s).length;
+    const label = s === "all" ? `All Agents (${cnt})` : `${s} (${cnt})`;
+    const activeCls = STATE.logAgentFilter === s ? "active" : "";
+    return `<button class="ctrl-btn ${activeCls}" onclick="setLogAgentFilter('${s}')">${label}</button>`;
+  }).join("");
+
+  let filtered = STATE.logAgentFilter === "all"
+    ? allDecs.slice()
+    : allDecs.filter(d => d.agent_seat === STATE.logAgentFilter);
+
+  if (!STATE.logChronological) {
+    filtered.reverse();
+  }
+
+  const streamEl = document.getElementById("decision-stream");
+  if (!filtered.length) {
+    streamEl.innerHTML = `<div style="color:var(--muted); padding:18px 0;">No decisions recorded for this filter yet.</div>`;
+    return;
+  }
+
+  streamEl.innerHTML = filtered.map(d => {
+    const meta = SEAT_META[d.agent_seat] || { term: "seat_cio", cls: "seat-cio", pill: "" };
+    const isVetoOrHalt = d.action_type.includes("VETO") || d.action_type.includes("HALT");
+    const entryCls = (d.agent_seat === "risk-sentinel" && isVetoOrHalt) ? "seat-risk-veto" : meta.cls;
+    const actionPillCls = isVetoOrHalt ? "bad" : (d.action_type.includes("PASS") || d.action_type.includes("APPROVE") || d.action_type === "RISK_SIZE" ? "safe" : meta.pill);
+    const trialJump = d.trial_id != null
+      ? `<button class="ctrl-btn" onclick="jumpToTrialFromLog(${d.trial_id})">Inspect Trial #${d.trial_id} &nearr;</button>`
+      : "";
+
+    return `
+      <article class="decision-entry ${entryCls}">
+        <div class="decision-meta">
+          <div class="decision-meta-left">
+            <span class="decision-seq">#${d.decision_id}</span>
+            <span class="decision-time">${d.timestamp}</span>
+            <span class="pill term ${meta.pill}" data-term="${meta.term}">${d.agent_seat}</span>
+            <span class="pill ${actionPillCls}">${d.action_type}</span>
+          </div>
+          <div>${trialJump}</div>
+        </div>
+        <div class="decision-oneliner">${enrichTextWithTooltips(d.oneliner)}</div>
+        <p class="decision-reasoning">${enrichTextWithTooltips(d.reasoning)}</p>
+      </article>
+    `;
+  }).join("");
+}
+
 async function refreshAll(isBackgroundPoll = false) {
   const res = await fetch("/api/overview");
   if (!res.ok) return;
@@ -1785,6 +2037,7 @@ async function refreshAll(isBackgroundPoll = false) {
 
   if (!isBackgroundPoll) {
     renderGlossary();
+    renderDecisionLog();
     if (STATE.selectedTrialId == null && ov.trials.length) {
       // Default to first trial that actually traded if available, otherwise newest trial
       const activeTrial = ov.trials.find(t => t.n_trades > 0 && t.data_source.startsWith("alpaca")) || ov.trials[0];
@@ -1793,6 +2046,7 @@ async function refreshAll(isBackgroundPoll = false) {
       renderKpiStrip();
     }
   } else {
+    renderDecisionLog();
     renderKpiStrip();
   }
 }

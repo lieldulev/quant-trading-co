@@ -75,7 +75,8 @@ Persisted in local SQLite (`data/ledger.db`) with Write-Ahead Logging (`WAL`):
 1. **`research_trials` (Append-Only)**: `trial_id` (monotonic integer $1 \dots N$), `created_at`, `strategy_id`, `rfc_id`, `timeframe`, `params_json`, `n_obs`, `sharpe_annual`, `sharpe_t_stat`, `deflated_sharpe`, `alpha_annual`, `max_drawdown`, `notes`. Deletion or `UPDATE` on `research_trials` MUST be blocked by SQLite triggers so $N$ is tamper-evident `[MF-RFC-0002, Section 5]`.
 2. **`strategy_gates`**: Tracks each `strategy_id`'s active gate (`GATE_0_RFC` through `GATE_4_LIVE`), risk budget, comprehension sign-off flag, and soak start date.
 3. **`orders` & `fills`**: Records `order_id`, `client_order_id` (idempotent UUID), `mode` (`backtest`, `paper_live`, `alpaca_paper`, `alpaca_live`), `strategy_id`, `symbol`, `side`, `qty`, `decision_mid`, `fill_price`, `spread_bps`, `impact_bps`, `commission`, and `shortfall_usd` (`implementation_shortfall` `[MF-RFC-0104]`).
-4. **`nav_snapshots`**: Point-in-time `equity`, `cash`, `gross_exposure`, `net_exposure`, `garch_vol`, `var_95`, `es_95`, and `drawdown` tagged by `mode`.
+4. **`nav_snapshots`**: Point-in-time `equity`, `cash`, `shares_json`, `gross_exposure`, `net_exposure`, `garch_vol`, `var_95`, `es_95`, and `drawdown` tagged by `mode`.
+5. **`agent_decisions` (Append-Only Fund Log)**: Monotonic `decision_id` (`1..M`), `timestamp` (UTC), `agent_seat` (`cio-orchestrator`, `alpha-researcher`, `risk-sentinel`, `systems-architect`, `execution-trader`, `performance-analyst`, `quant-educator`), `action_type` (`DATA_SYNC`, `BACKTEST`, `RISK_AUDIT`, `RISK_SIZE`, `EXECUTE`, `HOLD`, `GATE_UPDATE`, `BRIEFING`, `RETRO`), `strategy_id`, `trial_id`, `oneliner` (self-contained single line carrying all critical quantitative/operational data), and `reasoning` (single paragraph expanding strictly on *why* the decision was made without repeating raw tables). Protected by `BEFORE UPDATE` and `BEFORE DELETE` SQLite triggers.
 
 ---
 

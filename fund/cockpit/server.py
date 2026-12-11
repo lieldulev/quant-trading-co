@@ -225,6 +225,9 @@ def build_overview_payload(
         g_row = gate_map.get(sid) or ledger.ensure_strategy_gate(sid, s["rfc_id"], GateStage.GATE_0_RFC)
         strategies_out.append({**s, "current_gate": g_row["gate"], "gate_info": g_row})
 
+    inv = store.inventory()
+    ledger.backfill_decisions_if_empty(inv)
+
     fund_name = _env_setting("FUND_NAME", "QUANT MICRO-FUND COCKPIT") or "QUANT MICRO-FUND COCKPIT"
     exec_mode = _env_setting("FUND_EXECUTION_MODE", "PAPER").upper() or "PAPER"
 
@@ -232,12 +235,14 @@ def build_overview_payload(
         "fund_name": fund_name,
         "execution_mode": exec_mode,
         "alpaca_paper_configured": alpaca_cfg.is_configured,
-        "market_inventory": store.inventory(),
+        "market_inventory": inv,
         "trial_count": ledger.get_trial_count(),
+        "decision_count": ledger.get_decision_count(),
         "strategies": strategies_out,
         "trials": ledger.list_trials(limit=50),
         "fills": ledger.list_fills(limit=40),
         "nav": ledger.list_nav(limit=120),
+        "decisions": ledger.list_decisions(chronological=True, limit=250),
         "souls": DESK_SOULS_SUMMARY,
         "auto_tick": scheduler.status_dict() if scheduler else {"enabled": False, "interval_seconds": 0},
     }
@@ -309,6 +314,16 @@ def create_cockpit_server(
                     trial, total_trials=max(ledger.get_trial_count(), int(raw_id))
                 )
                 self._send_json({"trial": trial, "explanations": explanations})
+                return
+
+            if path == "/api/decisions":
+                ledger.backfill_decisions_if_empty(store.inventory())
+                self._send_json(
+                    {
+                        "decision_count": ledger.get_decision_count(),
+                        "decisions": ledger.list_decisions(chronological=True, limit=500),
+                    }
+                )
                 return
 
             if path == "/api/souls":

@@ -99,6 +99,21 @@ def test_ledger_trials_are_append_only(tmp_path):
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             conn.execute("UPDATE research_trials SET sharpe_annual = 9.9 WHERE trial_id = 1")
 
+    did = ledger.record_decision(
+        agent_seat="risk-sentinel",
+        action_type="AUDIT_VETO",
+        oneliner="VETO Trial #1 | t-Stat=1.19 (< 2.00)",
+        reasoning="Blocked promotion due to insufficient out-of-sample t-statistic.",
+        strategy_id="etf_regime_momentum",
+        trial_id=1,
+    )
+    assert did == 1
+    with sqlite3.connect(tmp_path / "ledger.db") as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("DELETE FROM agent_decisions WHERE decision_id = 1")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("UPDATE agent_decisions SET oneliner = 'tampered' WHERE decision_id = 1")
+
 
 def test_alpaca_live_air_gap_and_stale_quote_guard(monkeypatch, tmp_path):
     dotenv = tmp_path / ".env"
@@ -287,9 +302,10 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     assert cli_main(["--data-dir", data_dir, "--db", db_path, "backtest", "all", "--timeframe", "1d"]) == 0
     assert cli_main(["--data-dir", data_dir, "--db", db_path, "backtest", "etf_pairs_reversion", "--timeframe", "1h"]) == 0
 
-    # Run Gate 3 paper_live soak tick + explain + retro
+    # Run Gate 3 paper_live soak tick + explain + log + retro
     assert cli_main(["--data-dir", data_dir, "--db", db_path, "soak", "step", "--strategy", "all"]) == 0
     assert cli_main(["--data-dir", data_dir, "--db", db_path, "explain", "1"]) == 0
+    assert cli_main(["--data-dir", data_dir, "--db", db_path, "log", "--limit", "10"]) == 0
     retro_file = tmp_path / "rfc-0401-test-retro.md"
     assert cli_main(["--data-dir", data_dir, "--db", db_path, "retro", "--output", str(retro_file)]) == 0
     assert retro_file.exists()
@@ -312,9 +328,17 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview", timeout=5) as resp:
             ov = json.loads(resp.read().decode("utf-8"))
             assert ov["trial_count"] == 3
+            assert ov["decision_count"] >= 15
+            assert len(ov["decisions"]) >= 15
+            seats_seen = {d["agent_seat"] for d in ov["decisions"]}
+            assert {"systems-architect", "cio-orchestrator", "alpha-researcher", "risk-sentinel", "execution-trader", "performance-analyst", "quant-educator"}.issubset(seats_seen)
             assert len(ov["souls"]) == 7
             assert ov["auto_tick"]["enabled"] is True
             assert ov["auto_tick"]["interval_seconds"] == 30
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decisions", timeout=5) as resp:
+            dec_payload = json.loads(resp.read().decode("utf-8"))
+            assert dec_payload["decision_count"] >= 15
+            assert dec_payload["decisions"][0]["decision_id"] < dec_payload["decisions"][-1]["decision_id"]
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/trials/1", timeout=5) as resp:
             detail = json.loads(resp.read().decode("utf-8"))
             assert detail["trial"]["trial_id"] == 1
@@ -325,7 +349,8 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
             assert "1. Fund Desk" in html
-            assert "2. Quant Academy" in html
+            assert "2. Fund Log" in html
+            assert "3. Quant Academy" in html
             assert "Run Walk-Forward" not in html
             assert "HELP_TOPICS" in html and "GLOSSARY" in html
     finally:
