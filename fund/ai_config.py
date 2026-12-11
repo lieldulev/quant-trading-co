@@ -301,6 +301,35 @@ class DeskSettingsStore:
                 pass
         return base
 
+    def _well_known_cli_paths(self, provider_id: str) -> List[Path]:
+        home = Path.home()
+        local_app = Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
+        roaming_app = Path(os.environ.get("APPDATA", str(home / "AppData" / "Roaming")))
+        if provider_id == "antigravity_cli":
+            return [
+                local_app / "Programs" / "Antigravity" / "bin" / "agy.exe",
+                local_app / "Programs" / "Antigravity" / "bin" / "agy.cmd",
+                local_app / "Programs" / "Antigravity" / "bin" / "antigravity.cmd",
+                home / ".local" / "bin" / "agy.exe",
+                home / ".local" / "bin" / "agy",
+                roaming_app / "npm" / "agy.cmd",
+                local_app / "Programs" / "Antigravity" / "Antigravity.exe",
+                Path("/usr/local/bin/agy"),
+                Path("/Applications/Antigravity.app/Contents/Resources/app/bin/antigravity"),
+            ]
+        if provider_id == "claude_code_cli":
+            return [
+                home / ".local" / "bin" / "claude.exe",
+                home / ".local" / "bin" / "claude",
+                home / ".claude" / "local" / "claude.exe",
+                home / ".claude" / "local" / "claude",
+                roaming_app / "npm" / "claude.cmd",
+                local_app / "Programs" / "claude-code" / "claude.exe",
+                Path("/usr/local/bin/claude"),
+                Path("/opt/homebrew/bin/claude"),
+            ]
+        return []
+
     def _resolve_cli_binary(self, provider_id: str, settings: Dict[str, Any], env_map: Dict[str, str]) -> Optional[str]:
         spec = PROVIDER_CATALOG[provider_id]
         custom = str(settings["providers"].get(provider_id, {}).get("cli_path") or "").strip()
@@ -316,6 +345,9 @@ class DeskSettingsStore:
             found = shutil.which(name)
             if found:
                 return found
+        for candidate_path in self._well_known_cli_paths(provider_id):
+            if candidate_path.exists():
+                return str(candidate_path)
         return None
 
     def get_public_state(self) -> Dict[str, Any]:
@@ -473,6 +505,14 @@ class DeskSettingsStore:
                     "provider_id": provider_id,
                     "resolved_path": "",
                     "detail": f"Binary not found on PATH ({', '.join(spec['binary_candidates'])}). Install it or enter its full executable path.",
+                }
+            # Avoid spawning a GUI desktop window if Antigravity.exe (desktop app) was matched instead of headless `agy`
+            if Path(resolved).name.lower() == "antigravity.exe":
+                return {
+                    "ok": True,
+                    "provider_id": provider_id,
+                    "resolved_path": resolved,
+                    "detail": f"Antigravity Desktop detected ({resolved}). Add the `agy` CLI to PATH for headless background runs.",
                 }
             try:
                 proc = subprocess.run(
