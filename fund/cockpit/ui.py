@@ -1,9 +1,11 @@
 """Self-contained High-Contrast Unified Cockpit UI (`fund.cockpit.ui`).
 
-Implements MF-RFC-0203 v1.1:
-- Two spacious, minimalist, high-contrast tabs: `1. Fund Desk` (unified single-screen
+Implements MF-RFC-0203 v1.3:
+- Three spacious, minimalist, high-contrast tabs: `1. Fund Desk` (unified single-screen
   KPIs, interactive charts, trial selector, risk audit, 5-gate pipeline, and auto-soak
-  execution telemetry) and `2. Quant Academy & Desk SOULs`.
+  execution telemetry), `2. Fund Log` (Slack-inspired multi-agent decision chat thread with
+  circular persona avatars, day dividers, and two-part speech bubbles), and
+  `3. Quant Academy & Desk SOULs`.
 - Universal technical term hover tooltips (explicit tags + automatic prose glossary linker).
 - Per-screen and per-box `?` Help modals explaining clearly what is happening, how to
   read the numbers, and why it matters for making and protecting money.
@@ -472,80 +474,377 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
   }
   .glossary-card strong { color: var(--accent); font-size: 13.5px; }
 
-  /* Fund Decision Log Stream */
-  .log-toolbar {
+  /* Slack-Inspired Multi-Agent Chat Thread (Tab 2: Fund Log) */
+  .slack-shell {
+    background: #060a13;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
+  }
+  .slack-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
-    padding-bottom: 14px;
+    gap: 16px;
+    padding: 18px 24px;
+    background: #090f1d;
     border-bottom: 1px solid var(--border);
   }
-  .log-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-  .decision-stream { display: flex; flex-direction: column; gap: 14px; }
-  .decision-entry {
-    background: var(--panel-elev);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--accent);
-    border-radius: 11px;
-    padding: 16px 20px;
-    transition: border-color 0.14s ease, background 0.14s ease;
+  .slack-channel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
   }
-  .decision-entry:hover { background: var(--panel-hover); }
-  .decision-meta {
+  .slack-hash {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .slack-topic {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .slack-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .avatar-stack {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 6px;
+  }
+  .avatar-stack-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    margin-left: -7px;
+    border: 2px solid #090f1d;
+    background: #0f172a;
+    color: var(--seat-color, var(--accent));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+  .avatar-stack-btn:hover,
+  .avatar-stack-btn.active {
+    transform: translateY(-2px) scale(1.08);
+    z-index: 4;
+    box-shadow: 0 0 0 2px var(--seat-color, var(--accent));
+  }
+  .avatar-stack-btn svg { width: 15px; height: 15px; }
+
+  .slack-filter-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 8px;
+    padding: 11px 24px;
+    background: #070c17;
+    border-bottom: 1px solid var(--border);
   }
-  .decision-meta-left {
+  .log-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .persona-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel-elev);
+    color: var(--text-sec);
+    border: 1px solid var(--border);
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.13s ease;
+  }
+  .persona-chip:hover { color: var(--text); border-color: var(--border-strong); }
+  .persona-chip.active {
+    color: var(--text);
+    border-color: var(--seat-color, var(--accent));
+    background: var(--seat-soft, var(--accent-soft));
+  }
+  .persona-chip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--seat-color, var(--accent));
+    display: inline-block;
+  }
+  .persona-chip-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .chat-thread {
+    padding: 20px 26px 30px;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-day-divider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 18px 0 16px;
+  }
+  .chat-day-divider:first-child { margin-top: 2px; }
+  .chat-day-line {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .chat-day-pill {
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: #0b1323;
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-sec);
+    letter-spacing: 0.3px;
+  }
+
+  .chat-row {
+    display: flex;
+    align-items: stretch;
+    gap: 15px;
+    padding: 6px 8px;
+    border-radius: 12px;
+    transition: background 0.14s ease;
+  }
+  .chat-row:hover {
+    background: rgba(20, 32, 56, 0.28);
+  }
+  .chat-rail {
+    width: 44px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .chat-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid var(--seat-color, var(--accent));
+    background: radial-gradient(circle at 30% 25%, var(--seat-soft, rgba(56, 189, 248, 0.28)), #0a1120 78%);
+    color: var(--seat-color, var(--accent));
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
+  }
+  .chat-avatar svg {
+    width: 20px;
+    height: 20px;
+  }
+  .chat-avatar-status {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid #060a13;
+  }
+  .chat-avatar-status.veto {
+    background: #fb7185;
+  }
+  .chat-spine {
+    width: 2px;
+    flex: 1;
+    min-height: 14px;
+    margin-top: 6px;
+    margin-bottom: -10px;
+    background: linear-gradient(to bottom, rgba(50, 74, 114, 0.62), rgba(30, 45, 71, 0.16));
+    border-radius: 2px;
+  }
+  .chat-row.last-in-group .chat-spine {
+    display: none;
+  }
+
+  .chat-main {
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 10px;
+  }
+  .chat-sender-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    margin-bottom: 6px;
   }
-  .decision-seq {
-    font-family: var(--mono);
-    font-size: 12px;
+  .chat-sender-name {
+    font-size: 14px;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--text);
   }
-  .decision-time {
+  .chat-role-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.45px;
+    text-transform: uppercase;
+    padding: 1.5px 7px;
+    border-radius: 4px;
+    color: var(--seat-color, var(--accent));
+    background: var(--seat-soft, var(--accent-soft));
+    border: 1px solid var(--seat-border, rgba(56, 189, 248, 0.36));
+  }
+  .chat-handle {
     font-family: var(--mono);
     font-size: 11.5px;
     color: var(--muted);
   }
-  .decision-oneliner {
+  .chat-time {
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .chat-seq {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .chat-bubble {
+    position: relative;
+    background: #0c1424;
+    border: 1px solid var(--seat-border, #223555);
+    border-radius: 4px 16px 16px 16px;
+    padding: 14px 18px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .chat-bubble::before {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: -7px;
+    width: 12px;
+    height: 12px;
+    background: #0c1424;
+    border-left: 1px solid var(--seat-border, #223555);
+    border-bottom: 1px solid var(--seat-border, #223555);
+    transform: rotate(45deg);
+  }
+  .chat-bubble.is-veto {
+    background: linear-gradient(180deg, rgba(251, 113, 133, 0.09), #0c1424 68%);
+    border-color: rgba(251, 113, 133, 0.48);
+  }
+  .chat-bubble.is-veto::before {
+    background: #171222;
+    border-left-color: rgba(251, 113, 133, 0.48);
+    border-bottom-color: rgba(251, 113, 133, 0.48);
+  }
+  .chat-bubble.is-pass {
+    border-color: rgba(74, 222, 128, 0.42);
+  }
+  .chat-bubble.is-pass::before {
+    border-left-color: rgba(74, 222, 128, 0.42);
+    border-bottom-color: rgba(74, 222, 128, 0.42);
+  }
+
+  .chat-oneliner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--text);
-    background: #050811;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 13px;
+    background: rgba(4, 7, 14, 0.78);
+    border: 1px solid rgba(30, 45, 71, 0.85);
+    border-left: 3px solid var(--seat-color, var(--accent));
+    border-radius: 4px 9px 9px 4px;
+    padding: 9px 13px;
     margin-bottom: 10px;
     line-height: 1.55;
     overflow-x: auto;
   }
-  .decision-reasoning {
-    font-size: 13.5px;
+  .chat-action-tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1.5px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--panel-elev);
     color: var(--text-sec);
+    white-space: nowrap;
+  }
+  .chat-action-tag.bad  { color: var(--red); border-color: rgba(251, 113, 133, 0.48); background: var(--red-soft); }
+  .chat-action-tag.safe { color: #4ade80; border-color: rgba(74, 222, 128, 0.45); background: var(--green-soft); }
+  .chat-action-tag.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: var(--amber-soft); }
+  .chat-action-tag.info { color: var(--accent); border-color: rgba(56, 189, 248, 0.45); background: var(--accent-soft); }
+
+  .chat-reasoning {
+    font-size: 13.8px;
+    color: #dbe4f0;
     line-height: 1.65;
     margin: 0;
   }
-  .seat-cio          { border-left-color: #38bdf8; }
-  .seat-alpha        { border-left-color: #c084fc; }
-  .seat-risk-veto    { border-left-color: #fb7185; }
-  .seat-risk-pass    { border-left-color: #4ade80; }
-  .seat-exec         { border-left-color: #fbbf24; }
-  .seat-perf         { border-left-color: #2dd4bf; }
-  .seat-edu          { border-left-color: #818cf8; }
-  .seat-sys          { border-left-color: #94a3b8; }
+  .chat-footer-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin-top: 11px;
+  }
+  .chat-reaction-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #080e1b;
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+  }
+  button.chat-reaction-pill.interactive {
+    cursor: pointer;
+    color: var(--accent);
+    border-color: rgba(56, 189, 248, 0.36);
+    background: rgba(56, 189, 248, 0.08);
+    transition: all 0.13s ease;
+  }
+  button.chat-reaction-pill.interactive:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
 
   /* Help Modal */
   .modal-backdrop {
@@ -861,29 +1160,34 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
 
   </section>
 
-  <!-- ========================================================= TAB 2: FUND DECISION LOG -->
+  <!-- ========================================================= TAB 2: FUND DECISION LOG (SLACK-STYLE THREAD) -->
   <section id="tab-log" class="tab">
-    <div class="card">
-      <div class="card-head">
+    <div class="slack-shell">
+      <div class="slack-header">
         <div>
-          <h3 class="card-title">Ordered Multi-Agent Fund Decision Log (<span id="log-header-count">0</span> Decisions)</h3>
-          <div class="card-subtitle">
-            Every decision made across all 7 micro-fund SOULs in exact sequence — critical metrics on the one-liner, causal reasoning in the single paragraph below.
+          <h3 class="slack-channel-title">
+            <span class="slack-hash">#</span>
+            <span>fund-desk-decisions</span>
+            <span class="pill info" style="font-size:11px;"><span id="log-header-count">0</span> messages</span>
+          </h3>
+          <div class="slack-topic">
+            Live multi-agent decision thread — circular persona avatars, critical metrics on the one-liner, causal reasoning in each bubble.
           </div>
         </div>
-        <button class="help-btn" onclick="openHelp('fund_log')">? Help</button>
-      </div>
-
-      <div class="log-toolbar">
-        <div class="log-filters" id="log-agent-filters"></div>
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div class="slack-header-actions">
+          <div class="avatar-stack" id="log-avatar-stack" title="Filter thread by agent persona"></div>
           <button class="ctrl-btn active" id="log-order-btn" onclick="toggleLogOrder()">
             Order: Chronological (#1 &rarr; Latest)
           </button>
+          <button class="help-btn" onclick="openHelp('fund_log')">? Help</button>
         </div>
       </div>
 
-      <div class="decision-stream" id="decision-stream"></div>
+      <div class="slack-filter-bar">
+        <div class="log-filters" id="log-agent-filters"></div>
+      </div>
+
+      <div class="chat-thread" id="decision-stream"></div>
     </div>
   </section>
 
@@ -1369,13 +1673,13 @@ const HELP_TOPICS = {
     why: "Prevents confirmation bias by ensuring no single agent designs a strategy and approves its own risk."
   },
   fund_log: {
-    title: "Ordered Multi-Agent Fund Decision Log",
-    what: "An append-only, strictly ordered institutional log recording every decision made by every agent seat across data ingestion, walk-forward backtests, Gate 2 risk audits, Gate 3 paper-soak sizing/execution, and retrospectives.",
+    title: "#fund-desk-decisions — Multi-Agent Decision Thread",
+    what: "A Slack-inspired, append-only conversation thread recording every decision made by all 7 micro-fund agent personas across data syncs, walk-forward backtests, Gate 2 risk audits, Gate 3 paper-soak ticks, and retrospectives.",
     how: [
-      "Each entry has two strict parts: (1) a monospace One-Liner carrying all critical numbers (tickers, weights, Sharpe, t-Stat, DSR, Alpha, MaxDD, prices, spread, impact, shortfall, or gate state), and (2) one clean paragraph below explaining WHY the agent made that decision.",
-      "Filter by any specific agent seat at the top (e.g., risk-sentinel or execution-trader), toggle between Chronological (#1 -> Latest) and Newest First, or click 'Inspect Trial #X' on any research entry to jump straight to its interactive graphs on Tab 1."
+      "Each persona has its own circular icon, color ring, and chat bubble containing two strict parts: (1) an embedded monospace One-Liner carrying all critical numbers (tickers, weights, Sharpe, t-Stat, DSR, Alpha, MaxDD, fill prices, spread, impact, shortfall, or gate state), and (2) one conversational paragraph below explaining WHY the persona made that decision.",
+      "Click any persona's circular avatar in the top-right stack (or the filter chips below the channel bar) to isolate one seat, toggle between Chronological (#1 -> Latest) and Newest First, or click 'Inspect Trial #X' inside any bubble to jump straight to its interactive graphs on Tab 1."
     ],
-    why: "Gives you complete end-to-end auditability over how the desk thinks, debates, sizes risk, and protects capital—with zero hidden black-box steps."
+    why: "Makes reading the desk's quantitative debate as effortless as scanning a Slack thread—giving you full transparency with zero black-box steps."
   }
 };
 
@@ -1842,17 +2146,98 @@ function renderGlossary() {
 }
 
 const SEAT_META = {
-  "cio-orchestrator":    { term: "seat_cio",   cls: "seat-cio",       pill: "info" },
-  "alpha-researcher":    { term: "seat_alpha", cls: "seat-alpha",     pill: "" },
-  "risk-sentinel":       { term: "seat_risk",  cls: "seat-risk-pass", pill: "safe" },
-  "systems-architect":   { term: "seat_sys",   cls: "seat-sys",       pill: "" },
-  "execution-trader":    { term: "seat_exec",  cls: "seat-exec",      pill: "warn" },
-  "performance-analyst": { term: "seat_perf",  cls: "seat-perf",      pill: "" },
-  "quant-educator":      { term: "seat_edu",   cls: "seat-edu",       pill: "" }
+  "cio-orchestrator": {
+    name: "CIO Orchestrator",
+    role: "CIO · CHAIR",
+    term: "seat_cio",
+    color: "#38bdf8",
+    soft: "rgba(56, 189, 248, 0.16)",
+    border: "rgba(56, 189, 248, 0.36)",
+    pill: "info",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`
+  },
+  "alpha-researcher": {
+    name: "Alpha Researcher",
+    role: "QUANT · R&D",
+    term: "seat_alpha",
+    color: "#c084fc",
+    soft: "rgba(192, 132, 252, 0.16)",
+    border: "rgba(192, 132, 252, 0.36)",
+    pill: "",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v5.4a2 2 0 0 1-.5 1.3L4.7 15.5A2.5 2.5 0 0 0 6.6 20h10.8a2.5 2.5 0 0 0 1.9-4.5l-4.8-5.8a2 2 0 0 1-.5-1.3V3"/><path d="M7.5 15h9"/></svg>`
+  },
+  "risk-sentinel": {
+    name: "Risk Sentinel",
+    role: "CRO · VETO",
+    term: "seat_risk",
+    color: "#4ade80",
+    soft: "rgba(74, 222, 128, 0.16)",
+    border: "rgba(74, 222, 128, 0.36)",
+    pill: "safe",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+    vetoIcon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
+  },
+  "execution-trader": {
+    name: "Execution Trader",
+    role: "EXEC · DESK",
+    term: "seat_exec",
+    color: "#fbbf24",
+    soft: "rgba(251, 191, 36, 0.16)",
+    border: "rgba(251, 191, 36, 0.36)",
+    pill: "warn",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
+  },
+  "performance-analyst": {
+    name: "Performance Analyst",
+    role: "NAV · RETRO",
+    term: "seat_perf",
+    color: "#2dd4bf",
+    soft: "rgba(45, 212, 191, 0.16)",
+    border: "rgba(45, 212, 191, 0.36)",
+    pill: "",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/></svg>`
+  },
+  "quant-educator": {
+    name: "Quant Educator",
+    role: "TUTOR · GATE 4",
+    term: "seat_edu",
+    color: "#818cf8",
+    soft: "rgba(129, 140, 248, 0.18)",
+    border: "rgba(129, 140, 248, 0.38)",
+    pill: "",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`
+  },
+  "systems-architect": {
+    name: "Systems Architect",
+    role: "INFRA · DATA",
+    term: "seat_sys",
+    color: "#94a3b8",
+    soft: "rgba(148, 163, 184, 0.16)",
+    border: "rgba(148, 163, 184, 0.36)",
+    pill: "",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`
+  }
 };
 
+function formatChatDay(isoTs) {
+  const raw = String(isoTs || "");
+  const dPart = raw.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dPart)) return raw || "Session";
+  const [y, m, d] = dPart.split("-").map(Number);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${months[(m - 1) % 12]} ${d}, ${y}`;
+}
+
+function formatChatTime(isoTs) {
+  const raw = String(isoTs || "");
+  if (raw.length >= 19 && raw.includes("T")) {
+    return raw.slice(11, 19) + " UTC";
+  }
+  return raw;
+}
+
 function setLogAgentFilter(seat) {
-  STATE.logAgentFilter = seat;
+  STATE.logAgentFilter = (STATE.logAgentFilter === seat && seat !== "all") ? "all" : seat;
   renderDecisionLog();
 }
 
@@ -1880,8 +2265,7 @@ function renderDecisionLog() {
   document.getElementById("log-count-badge").textContent = `(${totalCount})`;
   document.getElementById("log-header-count").textContent = String(totalCount);
 
-  const seats = [
-    "all",
+  const personaSeats = [
     "cio-orchestrator",
     "alpha-researcher",
     "risk-sentinel",
@@ -1890,11 +2274,47 @@ function renderDecisionLog() {
     "quant-educator",
     "systems-architect"
   ];
-  document.getElementById("log-agent-filters").innerHTML = seats.map(s => {
+
+  // Top-right overlapping Slack member avatar stack
+  const stackEl = document.getElementById("log-avatar-stack");
+  if (stackEl) {
+    stackEl.innerHTML = personaSeats.map(s => {
+      const m = SEAT_META[s];
+      const activeCls = STATE.logAgentFilter === s ? "active" : "";
+      return `
+        <button class="avatar-stack-btn term ${activeCls}"
+                data-term="${m.term}"
+                style="--seat-color:${m.color};"
+                onclick="setLogAgentFilter('${s}')">
+          ${m.icon}
+        </button>
+      `;
+    }).join("");
+  }
+
+  // Filter pill bar with color dots & counts
+  const filterSeats = ["all", ...personaSeats];
+  document.getElementById("log-agent-filters").innerHTML = filterSeats.map(s => {
     const cnt = s === "all" ? allDecs.length : allDecs.filter(d => d.agent_seat === s).length;
-    const label = s === "all" ? `All Agents (${cnt})` : `${s} (${cnt})`;
     const activeCls = STATE.logAgentFilter === s ? "active" : "";
-    return `<button class="ctrl-btn ${activeCls}" onclick="setLogAgentFilter('${s}')">${label}</button>`;
+    if (s === "all") {
+      return `
+        <button class="persona-chip ${activeCls}" onclick="setLogAgentFilter('all')">
+          <span>All Personas</span>
+          <span class="persona-chip-count">${cnt}</span>
+        </button>
+      `;
+    }
+    const m = SEAT_META[s];
+    return `
+      <button class="persona-chip ${activeCls}"
+              style="--seat-color:${m.color}; --seat-soft:${m.soft};"
+              onclick="setLogAgentFilter('${s}')">
+        <span class="persona-chip-dot"></span>
+        <span>${m.name}</span>
+        <span class="persona-chip-count">${cnt}</span>
+      </button>
+    `;
   }).join("");
 
   let filtered = STATE.logAgentFilter === "all"
@@ -1907,35 +2327,84 @@ function renderDecisionLog() {
 
   const streamEl = document.getElementById("decision-stream");
   if (!filtered.length) {
-    streamEl.innerHTML = `<div style="color:var(--muted); padding:18px 0;">No decisions recorded for this filter yet.</div>`;
+    streamEl.innerHTML = `<div style="color:var(--muted); padding:20px 6px;">No messages in this thread filter yet.</div>`;
     return;
   }
 
-  streamEl.innerHTML = filtered.map(d => {
-    const meta = SEAT_META[d.agent_seat] || { term: "seat_cio", cls: "seat-cio", pill: "" };
-    const isVetoOrHalt = d.action_type.includes("VETO") || d.action_type.includes("HALT");
-    const entryCls = (d.agent_seat === "risk-sentinel" && isVetoOrHalt) ? "seat-risk-veto" : meta.cls;
-    const actionPillCls = isVetoOrHalt ? "bad" : (d.action_type.includes("PASS") || d.action_type.includes("APPROVE") || d.action_type === "RISK_SIZE" ? "safe" : meta.pill);
-    const trialJump = d.trial_id != null
-      ? `<button class="ctrl-btn" onclick="jumpToTrialFromLog(${d.trial_id})">Inspect Trial #${d.trial_id} &nearr;</button>`
+  let htmlParts = [];
+  let prevDayKey = null;
+
+  for (let i = 0; i < filtered.length; i++) {
+    const d = filtered[i];
+    const dayKey = String(d.timestamp || "").slice(0, 10);
+    const nextDayKey = i + 1 < filtered.length ? String(filtered[i + 1].timestamp || "").slice(0, 10) : null;
+    const isLastInDay = nextDayKey !== dayKey;
+
+    if (dayKey !== prevDayKey) {
+      htmlParts.push(`
+        <div class="chat-day-divider">
+          <span class="chat-day-line"></span>
+          <span class="chat-day-pill">${formatChatDay(d.timestamp)}</span>
+          <span class="chat-day-line"></span>
+        </div>
+      `);
+      prevDayKey = dayKey;
+    }
+
+    const meta = SEAT_META[d.agent_seat] || SEAT_META["cio-orchestrator"];
+    const isVetoOrHalt = d.action_type.includes("VETO") || d.action_type.includes("HALT") || d.action_type.includes("FLATTEN");
+    const isPassOrApprove = !isVetoOrHalt && (d.action_type.includes("PASS") || d.action_type.includes("APPROVE") || d.action_type === "RISK_SIZE");
+
+    const seatColor = isVetoOrHalt ? "#fb7185" : meta.color;
+    const seatSoft = isVetoOrHalt ? "rgba(251, 113, 133, 0.18)" : meta.soft;
+    const seatBorder = isVetoOrHalt ? "rgba(251, 113, 133, 0.45)" : meta.border;
+    const avatarSvg = (isVetoOrHalt && meta.vetoIcon) ? meta.vetoIcon : meta.icon;
+    const bubbleMod = isVetoOrHalt ? "is-veto" : (isPassOrApprove ? "is-pass" : "");
+    const actionCls = isVetoOrHalt ? "bad" : (isPassOrApprove ? "safe" : meta.pill);
+
+    const footerChips = [];
+    if (d.strategy_id) {
+      footerChips.push(`<span class="chat-reaction-pill">#${d.strategy_id}</span>`);
+    }
+    if (d.trial_id != null) {
+      footerChips.push(`<button class="chat-reaction-pill interactive" onclick="jumpToTrialFromLog(${d.trial_id})">Inspect Trial #${d.trial_id} &nearr;</button>`);
+    }
+    const footerHtml = footerChips.length
+      ? `<div class="chat-footer-chips">${footerChips.join("")}</div>`
       : "";
 
-    return `
-      <article class="decision-entry ${entryCls}">
-        <div class="decision-meta">
-          <div class="decision-meta-left">
-            <span class="decision-seq">#${d.decision_id}</span>
-            <span class="decision-time">${d.timestamp}</span>
-            <span class="pill term ${meta.pill}" data-term="${meta.term}">${d.agent_seat}</span>
-            <span class="pill ${actionPillCls}">${d.action_type}</span>
+    htmlParts.push(`
+      <article class="chat-row ${isLastInDay ? 'last-in-group' : ''}"
+               style="--seat-color:${seatColor}; --seat-soft:${seatSoft}; --seat-border:${seatBorder};">
+        <div class="chat-rail">
+          <div class="chat-avatar term" data-term="${meta.term}">
+            ${avatarSvg}
+            <span class="chat-avatar-status ${isVetoOrHalt ? 'veto' : ''}"></span>
           </div>
-          <div>${trialJump}</div>
+          <div class="chat-spine"></div>
         </div>
-        <div class="decision-oneliner">${enrichTextWithTooltips(d.oneliner)}</div>
-        <p class="decision-reasoning">${enrichTextWithTooltips(d.reasoning)}</p>
+        <div class="chat-main">
+          <div class="chat-sender-bar">
+            <span class="chat-sender-name term" data-term="${meta.term}">${meta.name}</span>
+            <span class="chat-role-badge">${meta.role}</span>
+            <span class="chat-handle">@${d.agent_seat}</span>
+            <span class="chat-time" title="${d.timestamp}">${formatChatTime(d.timestamp)}</span>
+            <span class="chat-seq">#${d.decision_id}</span>
+          </div>
+          <div class="chat-bubble ${bubbleMod}">
+            <div class="chat-oneliner">
+              <span class="chat-action-tag ${actionCls}">${d.action_type}</span>
+              <span>${enrichTextWithTooltips(d.oneliner)}</span>
+            </div>
+            <p class="chat-reasoning">${enrichTextWithTooltips(d.reasoning)}</p>
+            ${footerHtml}
+          </div>
+        </div>
       </article>
-    `;
-  }).join("");
+    `);
+  }
+
+  streamEl.innerHTML = htmlParts.join("");
 }
 
 async function refreshAll(isBackgroundPoll = false) {

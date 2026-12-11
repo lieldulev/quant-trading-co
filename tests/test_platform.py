@@ -351,6 +351,8 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "1. Fund Desk" in html
             assert "2. Fund Log" in html
             assert "3. Quant Academy" in html
+            assert "fund-desk-decisions" in html
+            assert "chat-avatar" in html and "chat-bubble" in html
             assert "Run Walk-Forward" not in html
             assert "HELP_TOPICS" in html and "GLOSSARY" in html
     finally:

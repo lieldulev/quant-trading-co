@@ -2,7 +2,7 @@
 Micro-Fund Working Group                Systems Architect & Quant Educator
 Request for Comments: MF-RFC-0203                     Quant Micro-Fund
 Category: Standards Track                                  December 2026
-Status: Active (v1.2 Unified Desk, Fund Decision Log & Auto-Tick)
+Status: Active (v1.3 Unified Desk, Slack-Style Fund Log Thread & Auto-Tick)
 ```
 
 # CLI Operations and Local Web Cockpit Specification
@@ -73,11 +73,14 @@ The CLI exposes the deterministic lifecycle commands:
    - **Research Trial Selector (`1..N`)**: Selecting any trial row updates the KPIs, interactive charts, Risk Sentinel audit breakdown, and Academy worked-math cards in place without changing tabs.
    - **Risk Sentinel Gate 2 Red-Team Audit & 5-Gate Strategy Pipeline**: Side-by-side/stacked visibility into every check (`PASS`/`VETO`) and each strategy's current Gate (`Gate 0`–`Gate 4`).
    - **Gate 3 Paper-Soak NAV & Implementation Shortfall Blotter**: Live telemetry fed automatically by the background soak scheduler.
-2. **Tab 2 — `Fund Log` (Chronological Multi-Agent Decision Stream)**:
-   - Displays every decision made by every Desk Agent in sequence (`agent_decisions` `[MF-RFC-0201, Section 3]`), filterable by agent seat and order (`Chronological` vs. `Newest First`).
-   - **Strict Two-Part Entry Format**:
-     1. **Data-Complete One-Liner**: Contains timestamp, sequence `#`, agent seat badge, action verdict, and all critical quantitative metrics (tickers, weights, trial `#`, Sharpe/t-stat/DSR/Alpha/MaxDD, fill price/spread/impact/shortfall, or gate transition).
-     2. **Single-Paragraph Reasoning**: Expands strictly on *why* the agent reached that decision (causal logic, regime/stationarity diagnosis, risk trade-off, or friction guard) without duplicating raw numbers needlessly.
+2. **Tab 2 — `Fund Log` (Slack-Inspired Multi-Agent Chat Thread)**:
+   - Renders every decision made by every Desk Agent in sequence (`agent_decisions` `[MF-RFC-0201, Section 3]`) as an interactive **Slack-style workspace channel & thread** (`#fund-desk-decisions`), filterable via clickable persona chips/avatars and order (`Chronological` vs. `Newest First`), with calendar-day dividers between sessions.
+   - **Persona Avatar & Chat Bubble Layout**:
+     - **Left Rail**: Circular persona icon (`42px` avatar with bespoke SVG glyph, persona accent ring, and status dot) joined along a vertical thread spine.
+     - **Sender Header**: Human-readable persona title, role badge (`CIO`, `ALPHA`, `CRO`, `EXEC`, `PERF`, `EDU`, `SYS`), `@seat` handle, UTC time, and sequence `#id`.
+     - **Speech Bubble** (`4px 16px 16px 16px` chat bubble, rose-accented on `VETO`/`HALT`) housing the **Strict Two-Part Entry**:
+       1. **Data-Complete One-Liner**: Monospace attachment strip inside the bubble with action badge and all critical quantitative metrics (tickers, weights, trial `#`, Sharpe/t-stat/DSR/Alpha/MaxDD, fill price/spread/impact/shortfall, or gate transition).
+       2. **Single-Paragraph Reasoning**: Conversational chat prose expanding strictly on *why* the agent reached that decision, followed by compact Slack-style context pills (`#strategy_id` and `Inspect Trial #X ↗`).
 3. **Tab 3 — `Quant Academy & Desk SOULs`**:
    - Live `quant-educator` worked-arithmetic walkthrough cards synced to the selected trial, an interactive searchable Quantitative Glossary, and the 7 Micro-Fund SOUL governance cards.
 

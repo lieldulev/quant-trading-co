@@ -2,7 +2,7 @@
 
 **Run an institutional-grade quantitative trading desk on a personal portfolio—and actually understand every trade it makes.**
 
-![Quant Micro-Fund Web Cockpit](docs/assets/cockpit.png)
+![Quant Micro-Fund Web Cockpit](docs/assets/cockpit.gif)
 
 ---
 
