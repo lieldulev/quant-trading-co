@@ -1695,6 +1695,10 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
             <input type="checkbox" id="cfg-weekly-retro" onchange="markSettingsDirty()" />
             <span>Auto-generate Weekly Friday Retrospective RFC (<code>docs/retros/</code>)</span>
           </label>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border);">
+            <div id="cfg-ai-last-run" style="font-family:var(--mono); font-size:11.5px; color:var(--muted);">No sprints run yet in this session</div>
+            <button id="btn-run-sprint-now" class="ctrl-btn active" onclick="runSprintNow()">Run Sprint Now</button>
+          </div>
         </div>
       </div>
 
@@ -3223,6 +3227,64 @@ function updateAiNextRunPill() {
   }
 }
 
+function updateOrchestratorRunStatus() {
+  const lastEl = document.getElementById("cfg-ai-last-run");
+  const btnEl = document.getElementById("btn-run-sprint-now");
+  if (!lastEl || !STATE.overview) return;
+  const orch = STATE.overview.orchestrator || {};
+  if (orch.running) {
+    lastEl.style.color = "var(--accent)";
+    lastEl.textContent = "R&D sprint running now — watch live decisions stream into Chat...";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "Running Sprint...";
+    }
+  } else {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = "Run Sprint Now";
+    }
+    if (orch.last_error) {
+      lastEl.style.color = "var(--red)";
+      lastEl.textContent = `Last sprint error (${formatLocalDateTime(orch.last_run_at)}): ${orch.last_error}`;
+    } else if (orch.last_run_at) {
+      lastEl.style.color = "#86efac";
+      lastEl.textContent = `Last run (${formatLocalDateTime(orch.last_run_at)}): ${orch.last_summary || "Completed"}`;
+    } else {
+      lastEl.style.color = "var(--muted)";
+      lastEl.textContent = "Ready · Armed for scheduled slot or on-demand test";
+    }
+  }
+}
+
+async function runSprintNow() {
+  const btnEl = document.getElementById("btn-run-sprint-now");
+  const lastEl = document.getElementById("cfg-ai-last-run");
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Starting...";
+  }
+  const res = await fetch("/api/orchestrator/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sync_data: true })
+  });
+  const data = await res.json();
+  if (lastEl) {
+    lastEl.style.color = data.started ? "var(--accent)" : "var(--amber)";
+    lastEl.textContent = data.message || "Triggered.";
+  }
+  if (data.started) {
+    // Poll faster every 3s while sprint executes so user sees live updates in Chat & Desk
+    const fastPoll = setInterval(async () => {
+      await refreshAll(true);
+      if (!STATE.overview || !STATE.overview.orchestrator || !STATE.overview.orchestrator.running) {
+        clearInterval(fastPoll);
+      }
+    }, 3000);
+  }
+}
+
 function updateRuntimeStatusPill() {
   const el = document.getElementById("cfg-soak-runtime-status");
   if (el && STATE.overview) {
@@ -3236,6 +3298,7 @@ function updateRuntimeStatusPill() {
     }
   }
   updateAiNextRunPill();
+  updateOrchestratorRunStatus();
 }
 
 function onAutomationControlChange() {

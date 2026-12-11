@@ -23,6 +23,7 @@ from ..adapters.alpaca import AlpacaConfig, _load_dotenv_if_present
 from ..ai_config import DeskSettingsStore
 from ..data import MarketStore
 from ..ledger import AuditLedger
+from ..orchestrator import AiOrchestratorScheduler
 from ..research import EducatorExplainer, SoakRunner
 from ..strategies import list_registered_strategies
 from ..types import ExecutionMode, GateStage, Timeframe
@@ -255,6 +256,7 @@ def build_overview_payload(
     ledger: AuditLedger,
     scheduler: Optional[AutoTickScheduler] = None,
     settings_store: Optional[DeskSettingsStore] = None,
+    ai_scheduler: Optional[AiOrchestratorScheduler] = None,
 ) -> Dict[str, Any]:
     alpaca_cfg = AlpacaConfig.from_env(live=False)
     gate_map = {g["strategy_id"]: g for g in ledger.list_strategy_gates()}
@@ -288,6 +290,7 @@ def build_overview_payload(
         "souls": souls_out,
         "settings": settings_public,
         "auto_tick": scheduler.status_dict() if scheduler else {"enabled": False, "interval_seconds": 0},
+        "orchestrator": ai_scheduler.status_dict() if ai_scheduler else {"running": False, "run_count": 0},
     }
 
 
@@ -328,8 +331,12 @@ def create_cockpit_server(
     )
     scheduler.start()
 
+    ai_scheduler = AiOrchestratorScheduler(store, ledger, settings_store)
+    ai_scheduler.start()
+
     class CockpitHTTPServer(ThreadingHTTPServer):
         def server_close(self) -> None:
+            ai_scheduler.stop()
             scheduler.stop()
             super().server_close()
 
@@ -365,7 +372,7 @@ def create_cockpit_server(
                 return
 
             if path == "/api/overview":
-                self._send_json(build_overview_payload(store, ledger, scheduler, settings_store))
+                self._send_json(build_overview_payload(store, ledger, scheduler, settings_store, ai_scheduler))
                 return
 
             if path == "/api/settings":
@@ -373,6 +380,7 @@ def create_cockpit_server(
                     {
                         "settings": settings_store.get_public_state(),
                         "auto_tick": scheduler.status_dict(),
+                        "orchestrator": ai_scheduler.status_dict(),
                     }
                 )
                 return
@@ -460,6 +468,19 @@ def create_cockpit_server(
                 pid = str(body.get("provider_id", "")).strip()
                 result = settings_store.probe_provider(pid)
                 self._send_json(result, HTTPStatus.OK if result.get("ok") else HTTPStatus.OK)
+                return
+
+            if path == "/api/orchestrator/run":
+                sync_flag = bool(body.get("sync_data", True))
+                started, msg = ai_scheduler.trigger_now_async(sync_data=sync_flag)
+                self._send_json(
+                    {
+                        "ok": started,
+                        "started": started,
+                        "message": msg,
+                        "orchestrator": ai_scheduler.status_dict(),
+                    }
+                )
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)

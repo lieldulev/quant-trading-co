@@ -2,7 +2,7 @@
 Micro-Fund Working Group                Systems Architect & Quant Educator
 Request for Comments: MF-RFC-0203                     Quant Micro-Fund
 Category: Standards Track                                  December 2026
-Status: Active (v1.5 Unified Desk, Slack-Style Fund Log, Automation & AI Setup)
+Status: Active (v1.6 Unified Desk, Slack-Style Chat, Live Plane 2 R&D Orchestrator)
 ```
 
 # CLI Operations and Local Web Cockpit Specification
@@ -63,7 +63,7 @@ The CLI exposes the deterministic lifecycle commands:
 
 ## 3. Local Web Cockpit Architecture (`fund.cockpit`)
 
-`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/decisions`, `/api/souls`, `/api/settings`, `/api/providers/test`) serving a high-contrast dark obsidian single-page interface (`#030509` canvas, `#090e18` cards, crisp `#f8fafc` typography, generous spacing) structured into **four tabs**:
+`fund.cockpit` runs a zero-dependency local HTTP + JSON API server (`/api/overview`, `/api/trials`, `/api/trials/<id>`, `/api/decisions`, `/api/souls`, `/api/settings`, `/api/providers/test`, `/api/orchestrator/run`) serving a high-contrast dark obsidian single-page interface (`#030509` canvas, `#090e18` cards, crisp `#f8fafc` typography, generous spacing) structured into **four tabs**:
 
 1. **Tab 1 — `Fund Desk` (Unified Single-Screen Command & Research View)**:
    - **Selected Trial & Live Soak KPI Strip**: Dynamically updates to reflect the currently selected trial alongside live Gate 3 paper-soak equity.
@@ -108,7 +108,8 @@ The CLI exposes the deterministic lifecycle commands:
 ## 5. Automatic Background Paper-Soak Scheduler
 
 1. **No Manual Run Buttons in Cockpit**: The Web Cockpit MUST NOT display ad-hoc manual backtest buttons. Research backtests are deterministic CLI/agent events (`fund backtest`), while forward Gate 3 simulation ticks occur automatically.
-2. **Periodic Auto-Tick Daemon**: When `fund cockpit` runs with `tick_seconds > 0` (configured via `--tick-seconds` or `FUND_AUTO_TICK_SECONDS` in `.env`, default `60` seconds), a background daemon thread executes `SoakRunner.step(..., mode=PAPER_LIVE)` across registered strategies on schedule and exposes `auto_tick` status (`enabled`, `interval_seconds`, `tick_count`, `last_tick_at`, `next_tick_at`) in `/api/overview`. The UI auto-refreshes telemetry silently without losing chart zoom or scroll state.
+2. **Periodic Auto-Tick Daemon (Plane 1)**: When `fund cockpit` runs with `tick_seconds > 0` (configured via `--tick-seconds` or `FUND_AUTO_TICK_SECONDS` in `.env`, default `60` seconds), a background daemon thread executes `SoakRunner.step(..., mode=PAPER_LIVE)` across registered strategies on schedule and exposes `auto_tick` status (`enabled`, `interval_seconds`, `tick_count`, `last_tick_at`, `next_tick_at`) in `/api/overview`. The UI auto-refreshes telemetry silently without losing chart zoom or scroll state.
+3. **Autonomous AI Desk Orchestrator Daemon (Plane 2)**: When `master_enabled && ai_orchestrator_enabled` is armed on `Setup`, `AiOrchestratorScheduler` monitors the configured US Eastern post-close slot (`Mon–Fri 16:15 ET` for `daily`, `Fridays 16:30 ET` for `weekly`, deduplicated per slot) and executes a bounded 4-stage R&D sprint (Alpaca `1d` data sync → configured LLM or deterministic fallback hypothesis proposals → up to `max_trials_per_sprint` purged walk-forward backtests + Gate 2 `RiskAuditor` checks → `performance-analyst` sprint wrap-up), streaming every decision into `Chat`. Operators MAY also trigger an immediate bounded paper-research sprint via `POST /api/orchestrator/run` (`Run Sprint Now` in `Setup`).
 
 ---
 

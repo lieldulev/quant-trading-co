@@ -21,10 +21,12 @@ import urllib.request
 import pytest
 
 from fund.adapters.alpaca import AlpacaAdapter, AlpacaConfig
+from fund.ai_config import DeskSettingsStore
 from fund.cli import main as cli_main
 from fund.cockpit.server import create_cockpit_server
 from fund.data import MarketStore, seed_synthetic_etf_universe
 from fund.ledger import AuditLedger
+from fund.orchestrator import SprintOrchestrator
 from fund.research import EducatorExplainer, SoakRunner, WalkForwardRunner
 from fund.risk import RiskConfig, RiskSentinel
 from fund.strategies import create_strategy
@@ -343,6 +345,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert len(ov["souls"]) == 7
             assert ov["auto_tick"]["enabled"] is True
             assert ov["auto_tick"]["interval_seconds"] == 30
+            assert "orchestrator" in ov and ov["orchestrator"]["running"] is False
             assert "settings" in ov and "presets" in ov["settings"]
             sched = ov["settings"]["orchestrator_schedule"]
             assert sched["next_run_at"].endswith("Z") and sched["next_run_in_seconds"] >= 0
@@ -402,6 +405,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "Setup" in html
             assert "cfg-master-enabled" in html and "agent-routing-tbody" in html
             assert "cfg-ai-next-run" in html and "Timestamp (Local)" in html
+            assert "btn-run-sprint-now" in html
             assert "fund-desk-decisions" in html
             assert "chat-avatar" in html and "chat-bubble" in html
             assert "Run Walk-Forward" not in html
@@ -409,3 +413,17 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+    # Verify Plane 2 SprintOrchestrator runs bounded novel trials and logs decisions cleanly
+    s_store = DeskSettingsStore(
+        settings_path=tmp_path / "sprint_settings.json",
+        dotenv_path=tmp_path / ".env",
+    )
+    s_store.save_update({"automation": {"max_trials_per_sprint": 1}})
+    sprint_res = SprintOrchestrator(store, ledger, s_store).run_sprint(trigger="test", sync_data=False)
+    assert sprint_res["ok"] is True
+    assert len(sprint_res["trials_run"]) == 1
+    assert ledger.get_trial_count() == 4
+    decs = ledger.list_decisions(chronological=False, limit=15)
+    actions = {d["action_type"] for d in decs}
+    assert "SPRINT_LAUNCH" in actions and "SPRINT_SUMMARY" in actions
