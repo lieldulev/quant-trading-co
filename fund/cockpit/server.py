@@ -1,23 +1,29 @@
-"""Local Loopback HTTP Server for the Micro-Fund Web Cockpit (`fund.cockpit.server`).
+"""Local Loopback HTTP Server & Background Auto-Tick Daemon for the Web Cockpit (`fund.cockpit.server`).
 
-Implements MF-RFC-0203, Sections 3-5:
-- Binds strictly to `127.0.0.1` by default.
-- Exposes read-only JSON telemetry endpoints plus a safe paper/fixture walk-forward
-  and soak step trigger (`/api/run-demo-cycle`) that can NEVER emit live orders.
+Implements MF-RFC-0203 v1.1:
+- Binds strictly to `127.0.0.1` by default; 100% read-only HTTP surface (zero manual run button).
+- Runs an automatic background Gate 3 `paper_live` soak scheduler every `N` seconds
+  (`FUND_AUTO_TICK_SECONDS` / `--tick-seconds`, default 60s), cleanly stopped on `server_close()`.
+- Enriches `/api/trials/<id>` equity curves dynamically with running Underwater Drawdown (`dd`),
+  accumulated friction drag (`friction_usd`), and normalized `SPY` buy-and-hold benchmark (`spy`).
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from typing import Any, Dict, List
+import threading
+from typing import Any, Dict, List, Optional
 
-from ..adapters.alpaca import AlpacaConfig
+import numpy as np
+
+from ..adapters.alpaca import AlpacaConfig, _load_dotenv_if_present
 from ..data import MarketStore
 from ..ledger import AuditLedger
-from ..research import EducatorExplainer, SoakRunner, WalkForwardRunner
-from ..strategies import create_strategy, list_registered_strategies
+from ..research import EducatorExplainer, SoakRunner
+from ..strategies import list_registered_strategies
 from ..types import ExecutionMode, GateStage, Timeframe
 from .ui import COCKPIT_HTML
 
@@ -62,7 +68,7 @@ DESK_SOULS_SUMMARY: List[Dict[str, str]] = [
         "title": "Performance Analyst & Retro Auditor",
         "model": "Gemini 4 Hydrogen",
         "effort": "Medium",
-        "summary": "Monitors Gate 3 soak drift, runs factor attribution, and drafts `docs/retros/` RFCs.",
+        "summary": "Monitors Gate 3 soak drift, runs factor attribution, and drafts docs/retros/ RFCs.",
     },
     {
         "seat": "quant-educator",
@@ -74,7 +80,143 @@ DESK_SOULS_SUMMARY: List[Dict[str, str]] = [
 ]
 
 
-def build_overview_payload(store: MarketStore, ledger: AuditLedger) -> Dict[str, Any]:
+def _env_setting(key: str, default: str = "") -> str:
+    dotenv_vals = _load_dotenv_if_present(".env")
+    return os.environ.get(key, dotenv_vals.get(key, default)).strip()
+
+
+class AutoTickScheduler:
+    """Background daemon executing periodic Gate 3 `paper_live` soak ticks (MF-RFC-0203 Section 5)."""
+
+    def __init__(self, store: MarketStore, ledger: AuditLedger, interval_seconds: int = 60) -> None:
+        self.store = store
+        self.ledger = ledger
+        self.interval_seconds = max(0, int(interval_seconds))
+        self._stop_event = threading.Event()
+        self._lock = threading.Lock()
+        self._thread: Optional[threading.Thread] = None
+        self.tick_count: int = 0
+        self.last_tick_at: str = ""
+        self.next_tick_at: str = ""
+        self.last_error: str = ""
+
+    @property
+    def enabled(self) -> bool:
+        return self.interval_seconds > 0
+
+    def start(self) -> None:
+        if not self.enabled or self._thread is not None:
+            return
+        now = datetime.now(timezone.utc)
+        self.next_tick_at = (now + timedelta(seconds=self.interval_seconds)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        self._thread = threading.Thread(target=self._loop, name="mf-auto-tick", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+
+    def _run_once(self) -> None:
+        with self._lock:
+            try:
+                soak = SoakRunner(self.store, self.ledger)
+                for item in list_registered_strategies():
+                    soak.step(item["strategy_id"], mode=ExecutionMode.PAPER_LIVE, timeframe=Timeframe.D1)
+                now = datetime.now(timezone.utc)
+                self.tick_count += 1
+                self.last_tick_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+                self.next_tick_at = (now + timedelta(seconds=self.interval_seconds)).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
+                self.last_error = ""
+            except Exception as exc:
+                self.last_error = str(exc)
+
+    def _loop(self) -> None:
+        while not self._stop_event.wait(timeout=float(self.interval_seconds)):
+            self._run_once()
+
+    def status_dict(self) -> Dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        next_in_s: Optional[int] = None
+        if self.enabled and self.next_tick_at:
+            try:
+                nxt = datetime.fromisoformat(self.next_tick_at.replace("Z", "+00:00"))
+                next_in_s = max(0, int((nxt - now).total_seconds()))
+            except ValueError:
+                next_in_s = None
+        return {
+            "enabled": self.enabled,
+            "interval_seconds": self.interval_seconds,
+            "tick_count": self.tick_count,
+            "last_tick_at": self.last_tick_at,
+            "next_tick_at": self.next_tick_at,
+            "next_tick_in_seconds": next_in_s,
+            "last_error": self.last_error,
+        }
+
+
+def enrich_trial_equity_curve(store: MarketStore, trial: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Attach running drawdown `dd`, dollar friction `friction_usd`, and normalized `SPY` benchmark."""
+    raw_curve = trial.get("equity_curve") or []
+    if not raw_curve:
+        return []
+
+    tf_str = str(trial.get("timeframe", "1d"))
+    spy_ts: Optional[np.ndarray] = None
+    spy_closes: Optional[np.ndarray] = None
+    if store.has_data(["SPY"], tf_str):
+        try:
+            all_ts = store.list_timestamps("SPY", tf_str)
+            spy_view = store.get_view(["SPY"], tf_str, as_of=str(all_ts[-1]))
+            spy_ts = spy_view.series["SPY"].available_at
+            spy_closes = spy_view.closes("SPY")
+        except Exception:
+            spy_ts, spy_closes = None, None
+
+    base_capital = 100_000.0
+    spy_base_px: Optional[float] = None
+    peak = base_capital
+    enriched: List[Dict[str, Any]] = []
+
+    for pt in raw_curve:
+        t_str = str(pt["t"])
+        net_v = float(pt["net"])
+        gross_v = float(pt["gross"])
+        peak = max(peak, net_v)
+        dd = -((peak - net_v) / peak) if peak > 0 else 0.0
+
+        spy_eq: Optional[float] = None
+        if spy_ts is not None and spy_closes is not None and spy_ts.size > 0:
+            idx = int(np.searchsorted(spy_ts, t_str, side="right")) - 1
+            if idx >= 0:
+                px = float(spy_closes[idx])
+                if spy_base_px is None and px > 0:
+                    spy_base_px = px
+                if spy_base_px and spy_base_px > 0:
+                    spy_eq = round(base_capital * (px / spy_base_px), 2)
+
+        enriched.append(
+            {
+                "t": t_str,
+                "net": round(net_v, 2),
+                "gross": round(gross_v, 2),
+                "spy": spy_eq,
+                "dd": round(dd, 5),
+                "friction_usd": round(max(0.0, gross_v - net_v), 2),
+            }
+        )
+    return enriched
+
+
+def build_overview_payload(
+    store: MarketStore,
+    ledger: AuditLedger,
+    scheduler: Optional[AutoTickScheduler] = None,
+) -> Dict[str, Any]:
     alpaca_cfg = AlpacaConfig.from_env(live=False)
     gate_map = {g["strategy_id"]: g for g in ledger.list_strategy_gates()}
     strategies_out = []
@@ -83,9 +225,12 @@ def build_overview_payload(store: MarketStore, ledger: AuditLedger) -> Dict[str,
         g_row = gate_map.get(sid) or ledger.ensure_strategy_gate(sid, s["rfc_id"], GateStage.GATE_0_RFC)
         strategies_out.append({**s, "current_gate": g_row["gate"], "gate_info": g_row})
 
+    fund_name = _env_setting("FUND_NAME", "QUANT MICRO-FUND COCKPIT") or "QUANT MICRO-FUND COCKPIT"
+    exec_mode = _env_setting("FUND_EXECUTION_MODE", "PAPER").upper() or "PAPER"
+
     return {
-        "fund_name": os.environ.get("FUND_NAME", "Fund Name not configured"),
-        "execution_mode": os.environ.get("FUND_EXECUTION_MODE", "PAPER").upper(),
+        "fund_name": fund_name,
+        "execution_mode": exec_mode,
         "alpaca_paper_configured": alpaca_cfg.is_configured,
         "market_inventory": store.inventory(),
         "trial_count": ledger.get_trial_count(),
@@ -94,6 +239,7 @@ def build_overview_payload(store: MarketStore, ledger: AuditLedger) -> Dict[str,
         "fills": ledger.list_fills(limit=40),
         "nav": ledger.list_nav(limit=120),
         "souls": DESK_SOULS_SUMMARY,
+        "auto_tick": scheduler.status_dict() if scheduler else {"enabled": False, "interval_seconds": 0},
     }
 
 
@@ -102,10 +248,25 @@ def create_cockpit_server(
     ledger: AuditLedger,
     host: str = "127.0.0.1",
     port: int = 8765,
+    tick_seconds: Optional[int] = None,
 ) -> ThreadingHTTPServer:
+    if tick_seconds is None:
+        raw_env_tick = _env_setting("FUND_AUTO_TICK_SECONDS", "60")
+        resolved_tick = int(raw_env_tick) if raw_env_tick.isdigit() else 60
+    else:
+        resolved_tick = int(tick_seconds)
+
+    scheduler = AutoTickScheduler(store, ledger, interval_seconds=resolved_tick)
+    scheduler.start()
+
+    class CockpitHTTPServer(ThreadingHTTPServer):
+        def server_close(self) -> None:
+            scheduler.stop()
+            super().server_close()
+
     class CockpitHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
-            return  # Keep CLI clean
+            return
 
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(payload).encode("utf-8")
@@ -127,7 +288,7 @@ def create_cockpit_server(
                 return
 
             if path == "/api/overview":
-                self._send_json(build_overview_payload(store, ledger))
+                self._send_json(build_overview_payload(store, ledger, scheduler))
                 return
 
             if path == "/api/trials":
@@ -143,6 +304,7 @@ def create_cockpit_server(
                 if not trial:
                     self._send_json({"error": "Trial not found"}, HTTPStatus.NOT_FOUND)
                     return
+                trial["equity_curve"] = enrich_trial_equity_curve(store, trial)
                 explanations = EducatorExplainer.explain_trial(
                     trial, total_trials=max(ledger.get_trial_count(), int(raw_id))
                 )
@@ -155,23 +317,7 @@ def create_cockpit_server(
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
 
-        def do_POST(self) -> None:  # noqa: N802
-            path = self.path.split("?", 1)[0]
-            if path == "/api/run-demo-cycle":
-                wf = WalkForwardRunner(store, ledger)
-                soak = SoakRunner(store, ledger)
-                results = []
-                for item in list_registered_strategies():
-                    strat = create_strategy(item["strategy_id"], timeframe=Timeframe.D1)
-                    trial = wf.run(strat, notes="Triggered from Local Web Cockpit")
-                    soak_snap = soak.step(item["strategy_id"], mode=ExecutionMode.PAPER_LIVE)
-                    results.append({"trial_id": trial["trial_id"], "soak": soak_snap})
-                self._send_json({"ok": True, "runs": results})
-                return
-
-            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
-
-    return ThreadingHTTPServer((host, port), CockpitHandler)
+    return CockpitHTTPServer((host, port), CockpitHandler)
 
 
 def run_cockpit_server(
@@ -179,8 +325,9 @@ def run_cockpit_server(
     ledger: AuditLedger,
     host: str = "127.0.0.1",
     port: int = 8765,
+    tick_seconds: Optional[int] = None,
 ) -> None:
-    server = create_cockpit_server(store, ledger, host=host, port=port)
+    server = create_cockpit_server(store, ledger, host=host, port=port, tick_seconds=tick_seconds)
     print(f"Quant Micro-Fund Web Cockpit listening on http://{host}:{port}")
     try:
         server.serve_forever()

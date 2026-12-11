@@ -85,9 +85,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_flat.add_argument("--mode", choices=["paper_live", "alpaca_paper", "alpaca_live"], default="paper_live")
 
     # cockpit
-    p_ui = sub.add_parser("cockpit", help="Launch local Web Cockpit")
+    p_ui = sub.add_parser("cockpit", help="Launch local Web Cockpit & auto-tick daemon")
     p_ui.add_argument("--host", default="127.0.0.1")
     p_ui.add_argument("--port", type=int, default=8765)
+    p_ui.add_argument("--tick-seconds", type=int, default=None, help="Auto-tick interval in seconds (default: FUND_AUTO_TICK_SECONDS or 60)")
 
     return p
 
@@ -317,7 +318,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "cockpit":
-        run_cockpit_server(store, ledger, host=args.host, port=args.port)
+        run_cockpit_server(store, ledger, host=args.host, port=args.port, tick_seconds=args.tick_seconds)
         return 0
 
     return 0

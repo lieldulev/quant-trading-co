@@ -112,11 +112,16 @@ When the `cio-orchestrator` or Principal delegates a task to any subagent, the p
 3. **Normative Context Pointers**: Exact list of `MF-RFC` file paths and section numbers required (typically 1–3 files; NEVER "read all of `docs/`").
 4. **Output Contract**: Expected code, test artifacts, and any `MF-RFC` updates the agent must produce before returning completion.
 
+### 6.1. Source Control Handover Invariant (No Agent Commit or Push)
+
+1. **Principal-Only Git Commits**: No agent or subagent SHALL execute `git commit`, `git push`, or remote git mutations under any circumstance.
+2. **Review Handover**: Upon completing a verified change set, the active agent MUST leave all edits uncommitted in the working tree and present a concise list of modified/added files and test results to the Principal for final human review, commit, and push.
+
 ---
 
 ## 7. Security and Capital Risk Considerations
 
-1. **Secret Hygiene**: Documentation MUST NOT contain live API keys, broker account numbers, passwords, or private endpoints. Use placeholder environment variable names (e.g., `BROKER_API_KEY`).
+1. **Public Repository & Financial Privacy Hygiene**: This repository is **public on GitHub**. Documentation, code, tests, and `docs/retros/` memos MUST NOT contain live or paper API keys, broker account numbers, personal identifiers, or real private portfolio dollar balances. Tracked retrospectives MUST express results in percentages, basis points, or normalized `\$100,000` index-100 notional.
 2. **Stale Specification Risk**: Executing bots against outdated docs creates hidden operational risk. Pull reviews and agent completions MUST verify that code behavior matches the active `MF-RFC` specification.
 3. **Hallucinated Math Prevention**: Prose explanations MUST pair every numerical example with the deterministic `qtmath` function call that reproduces it `[QTMATH]`.
 

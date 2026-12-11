@@ -304,7 +304,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     cards = EducatorExplainer.explain_trial(t1, total_trials=3)
     assert len(cards) == 3
 
-    server = create_cockpit_server(store, ledger, host="127.0.0.1", port=0)
+    server = create_cockpit_server(store, ledger, host="127.0.0.1", port=0, tick_seconds=30)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -313,13 +313,21 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             ov = json.loads(resp.read().decode("utf-8"))
             assert ov["trial_count"] == 3
             assert len(ov["souls"]) == 7
+            assert ov["auto_tick"]["enabled"] is True
+            assert ov["auto_tick"]["interval_seconds"] == 30
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/trials/1", timeout=5) as resp:
             detail = json.loads(resp.read().decode("utf-8"))
             assert detail["trial"]["trial_id"] == 1
             assert len(detail["explanations"]) == 3
+            curve = detail["trial"]["equity_curve"]
+            assert len(curve) > 5
+            assert "dd" in curve[0] and "spy" in curve[0] and "friction_usd" in curve[0]
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
-            assert "QUANT MICRO-FUND COCKPIT" in html
+            assert "1. Fund Desk" in html
+            assert "2. Quant Academy" in html
+            assert "Run Walk-Forward" not in html
+            assert "HELP_TOPICS" in html and "GLOSSARY" in html
     finally:
         server.shutdown()
         server.server_close()

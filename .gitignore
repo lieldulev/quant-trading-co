@@ -6,12 +6,11 @@ venv/
 *.egg-info/
 .pytest_cache/
 
-# Local market data & operational audit ledger
-data/market/
-data/*.db
-data/*.db-wal
-data/*.db-shm
+# Local market data & operational audit ledger (never publish runtime state)
+data/
 
-# Secrets (NEVER commit live or paper API keys)
-.env
-.env.local
+# Secrets & credentials (NEVER commit live or paper API keys to public repo)
+.env*
+!.env.example
+*.pem
+*.key

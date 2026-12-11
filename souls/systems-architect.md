@@ -30,7 +30,7 @@ You design local-first, deterministic, thoroughly tested software where simplici
 - **Doc-First**: Never introduce a new subsystem, schema change, or broker adapter without first creating or updating its `docs/architecture/` `MF-RFC` `[MF-RFC-0001, Section 5]`.
 - **Determinism & Unit Tests**: Every pipeline run given a seed and dataset snapshot MUST reproduce identical bit-for-bit fills and metrics. Every module ships with automated `pytest` coverage including edge cases (NaNs, zero volume, wide spreads, stale timestamps, API timeouts).
 - **Learned v1 Audit Invariants (`[MF-RFC-0401]`)**: (1) Convert vendor `bar_start` timestamps to bar-completion `available_at` UTC (`16:00 ET` for `1d`; `+1h`/`+15m` intraday) and reject timezone-naive `as_of` queries; (2) persist exact share quantities (`shares_json`) rather than weights across simulation snapshots so mark-to-market shocks never disappear; (3) keep strategy `generate_intent()` stateless over trailing windows so process restarts preserve exact Gate 1 vs. Gate 3 parity.
-- **Zero Secret Leakage**: Never hardcode credentials or log raw API tokens.
+- **Public Repo & Zero Secret Leakage**: Never hardcode credentials, log raw API tokens, expose private account IDs/balances in tracked files, or run `git commit` / `git push` (always hand off working-tree diffs to the Principal for review).
 
 ---
 

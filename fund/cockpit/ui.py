@@ -1,6 +1,15 @@
-"""Self-contained institutional HTML/CSS/SVG Single-Page UI for the Local Web Cockpit.
+"""Self-contained High-Contrast Unified Cockpit UI (`fund.cockpit.ui`).
 
-Zero external CDN dependencies so the cockpit works cleanly offline and air-gapped.
+Implements MF-RFC-0203 v1.1:
+- Two spacious, minimalist, high-contrast tabs: `1. Fund Desk` (unified single-screen
+  KPIs, interactive charts, trial selector, risk audit, 5-gate pipeline, and auto-soak
+  execution telemetry) and `2. Quant Academy & Desk SOULs`.
+- Universal technical term hover tooltips (explicit tags + automatic prose glossary linker).
+- Per-screen and per-box `?` Help modals explaining clearly what is happening, how to
+  read the numbers, and why it matters for making and protecting money.
+- Interactive Canvas/SVG charts supporting scroll-wheel zoom, `+`/`-`/`Reset` controls,
+  click-and-drag pan, series toggles, and synchronized hover crosshairs.
+- Live automatic background paper-soak tick status & countdown (zero manual run button).
 """
 from __future__ import annotations
 
@@ -12,374 +21,1745 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
 <title>Quant Micro-Fund Cockpit</title>
 <style>
   :root {
-    --bg: #0b0f17;
-    --panel: #121926;
-    --panel-alt: #172033;
-    --border: #24314a;
-    --text: #e6edf7;
-    --muted: #93a4c3;
+    --bg: #030509;
+    --panel: #090e18;
+    --panel-elev: #0e1626;
+    --panel-hover: #142038;
+    --border: #1e2d47;
+    --border-strong: #324a72;
+    --text: #f8fafc;
+    --text-sec: #cbd5e1;
+    --muted: #94a3b8;
     --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
     --green: #22c55e;
-    --red: #ef4444;
-    --amber: #f59e0b;
-    --purple: #a78bfa;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --green-soft: rgba(34, 197, 94, 0.14);
+    --red: #fb7185;
+    --red-soft: rgba(251, 113, 133, 0.15);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --purple: #c084fc;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
     --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
-  body {
+  html, body {
     margin: 0;
+    padding: 0;
     background: var(--bg);
     color: var(--text);
     font-family: var(--sans);
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
   }
+
+  /* Header & Navigation */
   header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 14px 24px;
-    background: var(--panel);
+    gap: 16px;
+    padding: 16px 32px;
+    background: rgba(6, 10, 18, 0.94);
+    backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand h1 { font-size: 18px; margin: 0; letter-spacing: 0.3px; }
+  .brand { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .brand h1 {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: 0.5px;
+    color: var(--text);
+  }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
   .pill {
     font-family: var(--mono);
-    font-size: 12px;
-    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 11px;
     border-radius: 999px;
     border: 1px solid var(--border);
-    background: var(--panel-alt);
+    background: var(--panel-elev);
+    color: var(--text-sec);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
-  .pill.safe { color: var(--green); border-color: rgba(34,197,94,0.4); }
-  .pill.warn { color: var(--amber); border-color: rgba(245,158,11,0.4); }
-  .pill.bad  { color: var(--red); border-color: rgba(239,68,68,0.4); }
+  .pill.safe { color: #4ade80; border-color: rgba(74, 222, 128, 0.45); background: var(--green-soft); }
+  .pill.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: var(--amber-soft); }
+  .pill.bad  { color: var(--red); border-color: rgba(251, 113, 133, 0.48); background: var(--red-soft); }
+  .pill.info { color: var(--accent); border-color: rgba(56, 189, 248, 0.45); background: var(--accent-soft); }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+    display: inline-block;
+  }
+
   nav {
     display: flex;
-    gap: 6px;
-    padding: 10px 24px;
-    background: #0e1420;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 32px;
+    background: #050811;
     border-bottom: 1px solid var(--border);
-    overflow-x: auto;
+    gap: 12px;
   }
-  nav button {
+  .nav-tabs { display: flex; gap: 8px; }
+  nav button.tab-btn {
     background: transparent;
     color: var(--muted);
     border: 1px solid transparent;
-    padding: 8px 14px;
-    border-radius: 6px;
+    padding: 9px 18px;
+    border-radius: 8px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
+    transition: all 0.15s ease;
   }
-  nav button.active {
+  nav button.tab-btn:hover { color: var(--text); background: var(--panel); }
+  nav button.tab-btn.active {
     color: var(--text);
-    background: var(--panel);
-    border-color: var(--border);
+    background: var(--panel-elev);
+    border-color: var(--border-strong);
   }
-  .btn-action {
-    background: #0284c7;
-    color: #fff;
-    border: none;
-    padding: 7px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 600;
+
+  /* Layout & Spacious Minimalist Cards */
+  main {
+    max-width: 1460px;
+    margin: 0 auto;
+    padding: 28px 32px 72px;
   }
-  .btn-action:hover { background: #0369a1; }
-  main { max-width: 1380px; margin: 0 auto; padding: 20px 24px 48px; }
   .tab { display: none; }
-  .tab.active { display: block; }
-  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; margin-bottom: 18px; }
+  .tab.active { display: flex; flex-direction: column; gap: 26px; }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 20px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+    gap: 24px;
+  }
+  @media (max-width: 640px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    main, header, nav { padding-left: 16px; padding-right: 16px; }
+  }
+
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
+    border-radius: 14px;
+    padding: 22px 24px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   }
-  .card h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
-  .kpi { font-family: var(--mono); font-size: 24px; font-weight: 700; }
-  .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.2px;
+  }
+  .card-subtitle {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  .kpi {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 4px 0 6px;
+    letter-spacing: -0.5px;
+  }
+  .kpi-meta {
+    font-size: 12.5px;
+    color: var(--text-sec);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* Help Button (`?`) */
+  .help-btn {
+    background: var(--panel-elev);
+    color: var(--text-sec);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 9px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+  }
+  .help-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  /* Technical Term Dotted Underline */
+  .term {
+    border-bottom: 1px dotted rgba(148, 163, 184, 0.72);
+    cursor: help;
+    transition: color 0.12s ease, border-color 0.12s ease;
+  }
+  .term:hover {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* Floating Technical Tooltip */
+  #term-tooltip {
+    position: fixed;
+    z-index: 100;
+    max-width: 350px;
+    background: #0c1424;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 13px 15px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    pointer-events: none;
+    display: none;
+  }
+  #term-tooltip .tt-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 5px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  #term-tooltip .tt-rfc {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  #term-tooltip .tt-body {
+    font-size: 12.5px;
+    color: var(--text);
+    line-height: 1.5;
+  }
+  #term-tooltip .tt-guide {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-sec);
+  }
+
+  /* Interactive Chart Controls & Canvas */
+  .chart-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .chart-controls, .chart-legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    background: var(--panel-elev);
+    color: var(--text-sec);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .ctrl-btn:hover { color: var(--text); border-color: var(--accent); }
+  .ctrl-btn.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-sec);
+    padding: 3px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    border: 1px solid transparent;
+  }
+  .legend-item:hover { background: var(--panel-elev); }
+  .legend-item.muted-series { opacity: 0.38; }
+  .swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  .chart-stage {
+    position: relative;
+    width: 100%;
+    height: 275px;
+    background: #050811;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+  }
+  .chart-stage:active { cursor: grabbing; }
+  .chart-stage.dd-stage { height: 225px; }
+  .chart-stage svg { width: 100%; height: 100%; display: block; }
+
+  .chart-readout {
+    position: absolute;
+    top: 10px;
+    left: 84px;
+    z-index: 5;
+    background: rgba(9, 14, 24, 0.92);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text);
+    pointer-events: none;
+    display: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  }
+  .chart-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Tables */
+  .table-wrap { width: 100%; overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
-  td.num { font-family: var(--mono); }
-  tr.clickable:hover { background: var(--panel-alt); cursor: pointer; }
-  .gate-bar { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  th, td {
+    text-align: left;
+    padding: 12px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-sec);
+  }
+  th {
+    color: var(--text);
+    font-weight: 600;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    white-space: nowrap;
+    background: #060a12;
+  }
+  td.num { font-family: var(--mono); white-space: nowrap; color: var(--text); }
+  tr.clickable { transition: background 0.12s ease; }
+  tr.clickable:hover { background: var(--panel-hover); cursor: pointer; }
+  tr.selected-row {
+    background: rgba(56, 189, 248, 0.13);
+  }
+  tr.selected-row td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Gate Pipeline */
+  .strategy-item {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .strategy-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .gate-bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .gate-step {
     font-family: var(--mono);
     font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 4px;
-    background: #0d1320;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #050811;
     color: var(--muted);
     border: 1px solid var(--border);
   }
-  .gate-step.current { background: rgba(56,189,248,0.16); color: var(--accent); border-color: var(--accent); font-weight: 700; }
-  .edu-card {
-    background: var(--panel-alt);
-    border-left: 3px solid var(--purple);
-    border-radius: 8px;
-    padding: 14px 16px;
-    margin-bottom: 12px;
+  .gate-step.current {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+    font-weight: 700;
   }
-  .edu-card h4 { margin: 0 0 6px; font-size: 15px; color: #ddd6fe; }
+
+  /* Educator & Glossary Cards */
+  .edu-card {
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--purple);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .edu-card h4 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--text);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
   .edu-card pre {
-    background: #0b0f17;
-    padding: 10px 12px;
-    border-radius: 6px;
+    background: #04070d;
+    color: #e2e8f0;
+    padding: 13px 15px;
+    border-radius: 8px;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 12.5px;
     white-space: pre-wrap;
     border: 1px solid var(--border);
-    margin: 8px 0;
+    margin: 10px 0;
   }
-  svg.chart { width: 100%; height: 240px; background: #0d1320; border-radius: 8px; border: 1px solid var(--border); }
+  .glossary-search {
+    width: 100%;
+    max-width: 420px;
+    background: #050811;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 9px 13px;
+    font-size: 13.5px;
+    margin-bottom: 16px;
+  }
+  .glossary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+  }
+  .glossary-card {
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .glossary-card strong { color: var(--accent); font-size: 13.5px; }
+
+  /* Help Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(2, 4, 9, 0.80);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: #0a101d;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 26px 30px;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+  }
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-head h2 { margin: 0; font-size: 18px; color: var(--text); }
+  .modal-section { margin-bottom: 18px; }
+  .modal-section h4 {
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+  }
+  .modal-section p, .modal-section li {
+    color: var(--text-sec);
+    font-size: 14px;
+    margin: 6px 0;
+  }
 </style>
 </head>
 <body>
+
 <header>
   <div class="brand">
     <h1 id="fund-name">QUANT MICRO-FUND COCKPIT</h1>
-    <span id="mode-pill" class="pill safe">MODE: PAPER LOCK</span>
-    <span id="alpaca-pill" class="pill warn">ALPACA: CHECKING</span>
-    <span id="trials-pill" class="pill">TRIALS N = 0</span>
+    <span id="mode-pill" class="pill safe term" data-term="execution_mode">EXECUTION: PAPER</span>
+    <span id="alpaca-pill" class="pill warn term" data-term="alpaca_feed">ALPACA: CHECKING</span>
+    <span id="trials-pill" class="pill term" data-term="trials_n">TRIALS N = 0</span>
   </div>
-  <div style="display:flex; gap:8px;">
-    <button class="btn-action" onclick="runQuickCycle()">Run Walk-Forward + Paper Soak Tick</button>
+  <div class="header-right">
+    <span id="autotick-pill" class="pill info term" data-term="auto_tick">
+      <span class="pulse-dot"></span>
+      <span id="autotick-label">AUTO-SOAK: ACTIVE</span>
+    </span>
+    <button class="help-btn" onclick="openHelp('screen_guide')" title="How this screen works">? Screen Guide</button>
   </div>
 </header>
 
 <nav>
-  <button class="active" onclick="switchTab('overview', this)">1. Overview &amp; 5-Gate Pipeline</button>
-  <button onclick="switchTab('trials', this)">2. Research &amp; Trial Ledger (N)</button>
-  <button onclick="switchTab('execution', this)">3. Gate 3 Execution &amp; Shortfall</button>
-  <button onclick="switchTab('academy', this)">4. Quant Educator &amp; Desk SOULs</button>
+  <div class="nav-tabs">
+    <button id="btn-tab-desk" class="tab-btn active" onclick="switchTab('desk', this)">1. Fund Desk</button>
+    <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)">2. Quant Academy &amp; Desk SOULs</button>
+  </div>
+  <div style="font-size:12.5px; color:var(--muted);">
+    Hover any <span class="term" data-term="sharpe">dotted term</span> for instant definition · Click <strong>?</strong> on any box for a clear walkthrough
+  </div>
 </nav>
 
 <main>
-  <!-- TAB 1 -->
-  <section id="tab-overview" class="tab active">
-    <div class="grid-4" id="kpi-strip"></div>
+  <!-- ========================================================= TAB 1: UNIFIED FUND DESK -->
+  <section id="tab-desk" class="tab active">
+
+    <!-- 1. Selected Trial & Live Soak KPI Strip -->
+    <div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="font-size:12.5px; color:var(--muted);" id="active-trial-banner">Showing metrics for Selected Trial</div>
+        <button class="help-btn" onclick="openHelp('kpi_strip')">? Explain KPIs</button>
+      </div>
+      <div class="grid-4" id="kpi-strip"></div>
+    </div>
+
+    <!-- 2. Interactive Synchronized Graphs (Equity & Underwater Drawdown) -->
+    <div class="grid-2">
+      <!-- Equity & Friction Interactive Graph -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" id="chart-title">Out-of-Sample Equity &amp; Friction Curve</h3>
+            <div class="card-subtitle">
+              Compares <span class="term" data-term="net_equity">Net Equity</span> against
+              <span class="term" data-term="gross_equity">Gross Equity</span> and
+              <span class="term" data-term="spy_benchmark">SPY Benchmark</span> ($100k start)
+            </div>
+          </div>
+          <button class="help-btn" onclick="openHelp('equity_chart')">?</button>
+        </div>
+
+        <div class="chart-toolbar">
+          <div class="chart-legend">
+            <span class="legend-item" id="leg-net" onclick="toggleSeries('net')">
+              <span class="swatch" style="background:#38bdf8;"></span>Net Equity
+            </span>
+            <span class="legend-item" id="leg-gross" onclick="toggleSeries('gross')">
+              <span class="swatch" style="background:#94a3b8;"></span>Gross (Pre-Cost)
+            </span>
+            <span class="legend-item" id="leg-spy" onclick="toggleSeries('spy')">
+              <span class="swatch" style="background:#c084fc;"></span>SPY Buy &amp; Hold
+            </span>
+          </div>
+          <div class="chart-controls">
+            <button class="ctrl-btn" onclick="zoomChart(0.75)" title="Zoom In">+</button>
+            <button class="ctrl-btn" onclick="zoomChart(1.35)" title="Zoom Out">&minus;</button>
+            <button class="ctrl-btn" onclick="resetZoom()">Reset</button>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="equity-stage">
+          <div class="chart-readout" id="equity-readout"></div>
+          <svg id="equity-svg" viewBox="0 0 640 275" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="chart-hint">
+          <span>Scroll wheel to zoom · Drag left/right to pan · Hover for exact daily breakdown</span>
+          <span id="zoom-range-label">Full window</span>
+        </div>
+      </div>
+
+      <!-- Underwater Drawdown Interactive Graph -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Underwater <span class="term" data-term="max_drawdown">Drawdown</span> &amp; <span class="term" data-term="circuit_breaker">Circuit Breaker</span></h3>
+            <div class="card-subtitle">
+              Percentage drop from peak equity vs. the hard <code>-12.00%</code> bot halt threshold
+            </div>
+          </div>
+          <button class="help-btn" onclick="openHelp('drawdown_chart')">?</button>
+        </div>
+
+        <div class="chart-toolbar">
+          <div class="chart-legend">
+            <span class="legend-item">
+              <span class="swatch" style="background:#fb7185;"></span>Running Drawdown (%)
+            </span>
+            <span class="legend-item">
+              <span class="swatch" style="background:#fbbf24;"></span>-12% Halt Limit
+            </span>
+          </div>
+          <div class="chart-controls">
+            <button class="ctrl-btn" onclick="zoomChart(0.75)">+</button>
+            <button class="ctrl-btn" onclick="zoomChart(1.35)">&minus;</button>
+            <button class="ctrl-btn" onclick="resetZoom()">Reset</button>
+          </div>
+        </div>
+
+        <div class="chart-stage dd-stage" id="dd-stage">
+          <div class="chart-readout" id="dd-readout"></div>
+          <svg id="dd-svg" viewBox="0 0 640 225" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="chart-hint">
+          <span>Synchronized with Equity Curve — hover or zoom either graph</span>
+          <span id="dd-worst-label">Worst DD: —</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Append-Only Research Trial Selector (1..N) -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Research Trial Ledger (<span class="term" data-term="trials_n">Trials 1..N</span>) — Click Any Row to Inspect Above &amp; Below</h3>
+          <div class="card-subtitle">
+            Immutable <span class="term" data-term="walk_forward">Purged Walk-Forward</span> history. Every test increments <code>N</code> so <span class="term" data-term="deflated_sharpe">Deflated Sharpe</span> penalizes curve-fitting honestly.
+          </div>
+        </div>
+        <button class="help-btn" onclick="openHelp('trial_ledger')">? Help</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><span class="term" data-term="trials_n">Trial #</span></th>
+              <th>Strategy</th>
+              <th><span class="term" data-term="timeframe">TF</span></th>
+              <th><span class="term" data-term="data_source">Data Feed</span></th>
+              <th><span class="term" data-term="cagr">CAGR</span></th>
+              <th><span class="term" data-term="sharpe">Sharpe</span></th>
+              <th><span class="term" data-term="t_stat">t-Stat</span></th>
+              <th><span class="term" data-term="sr0">Luck SR0</span></th>
+              <th><span class="term" data-term="deflated_sharpe">DSR</span></th>
+              <th><span class="term" data-term="ff_alpha">FF Alpha</span></th>
+              <th><span class="term" data-term="beta_mkt">Beta MKT</span></th>
+              <th><span class="term" data-term="max_drawdown">MaxDD</span></th>
+              <th><span class="term" data-term="shortfall">Shortfall</span></th>
+              <th><span class="term" data-term="audit_verdict">Gate 2</span></th>
+            </tr>
+          </thead>
+          <tbody id="trials-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. Risk Sentinel Gate 2 Audit & 5-Gate Strategy Promotion Pipeline -->
     <div class="grid-2">
       <div class="card">
-        <h3 id="chart-title">Out-of-Sample Walk-Forward Equity (Net vs. Gross Friction)</h3>
-        <svg id="equity-svg" class="chart" viewBox="0 0 640 240"></svg>
-        <div class="sub">Cyan = Net Equity (after spread &amp; sqrt impact) · Muted = Gross Theoretical Equity before Level 9 leakage</div>
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" id="audit-card-title">Risk Sentinel — Gate 2 Red-Team Audit</h3>
+            <div class="card-subtitle" id="audit-summary">Select a trial above to inspect its 6 quantitative checks.</div>
+          </div>
+          <button class="help-btn" onclick="openHelp('risk_audit')">? Help</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Quantitative Check</th>
+                <th><span class="term" data-term="audit_verdict">Verdict</span></th>
+                <th>Measured</th>
+                <th>Required Bar</th>
+                <th>Plain-English Assessment</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
       </div>
+
       <div class="card">
-        <h3>5-Gate Strategy Promotion Status (MF-RFC-0002)</h3>
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">5-Gate Strategy Promotion Pipeline (MF-RFC-0002)</h3>
+            <div class="card-subtitle">
+              Sequential capital safety locks from <span class="term" data-term="gate_0">Gate 0</span> hypothesis to <span class="term" data-term="gate_3">Gate 3</span> multi-week soak and <span class="term" data-term="gate_4">Gate 4</span> live trading.
+            </div>
+          </div>
+          <button class="help-btn" onclick="openHelp('gate_pipeline')">? Help</button>
+        </div>
         <div id="gate-cards"></div>
       </div>
     </div>
-    <div class="card">
-      <h3>Selected Trial — Risk Sentinel Gate 2 Red-Team Audit</h3>
-      <div id="audit-summary" class="sub" style="margin-bottom:10px;"></div>
-      <table>
-        <thead><tr><th>Check</th><th>Verdict</th><th>Measured Value</th><th>Required Bar</th><th>Risk Sentinel Assessment</th></tr></thead>
-        <tbody id="audit-tbody"></tbody>
-      </table>
-    </div>
-  </section>
 
-  <!-- TAB 2 -->
-  <section id="tab-trials" class="tab">
-    <div class="card">
-      <h3>Append-Only Research Trial Ledger (Click Any Row to Inspect &amp; Explain)</h3>
-      <div class="sub" style="margin-bottom:12px;">SQLite triggers block UPDATE/DELETE so N is never under-counted in Deflated Sharpe (MF-RFC-0201).</div>
-      <table>
-        <thead>
-          <tr>
-            <th># (N)</th><th>Strategy</th><th>TF</th><th>Source</th>
-            <th>CAGR</th><th>Sharpe</th><th>t-Stat</th><th>Luck SR0</th><th>DSR</th>
-            <th>FF Alpha</th><th>Beta MKT</th><th>MaxDD</th><th>Shortfall</th><th>Audit</th>
-          </tr>
-        </thead>
-        <tbody id="trials-tbody"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- TAB 3 -->
-  <section id="tab-execution" class="tab">
+    <!-- 5. Gate 3 Automatic Paper-Soak Telemetry & Implementation Shortfall Blotter -->
     <div class="grid-2">
       <div class="card">
-        <h3>Gate 3 Forward Paper-Soak NAV Snapshots</h3>
-        <table>
-          <thead><tr><th>Timestamp</th><th>Strategy</th><th>Mode</th><th>Equity</th><th>Gross Exp</th><th>GARCH Vol</th><th>ES_95 ($)</th></tr></thead>
-          <tbody id="nav-tbody"></tbody>
-        </table>
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Gate 3 Auto-Soak Portfolio Snapshots</h3>
+            <div class="card-subtitle">
+              Updated automatically on every background tick — tracks mark-to-market equity, <span class="term" data-term="garch_vol">GARCH Vol</span>, and <span class="term" data-term="es_95">ES_95</span>.
+            </div>
+          </div>
+          <button class="help-btn" onclick="openHelp('soak_nav')">? Help</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp (UTC)</th>
+                <th>Strategy</th>
+                <th><span class="term" data-term="paper_live">Mode</span></th>
+                <th>Equity</th>
+                <th><span class="term" data-term="gross_exposure">Gross Exp</span></th>
+                <th><span class="term" data-term="garch_vol">GARCH Vol</span></th>
+                <th><span class="term" data-term="es_95">ES_95 ($)</span></th>
+              </tr>
+            </thead>
+            <tbody id="nav-tbody"></tbody>
+          </table>
+        </div>
       </div>
+
       <div class="card">
-        <h3>Order &amp; Implementation Shortfall Blotter (Level 9.4)</h3>
-        <table>
-          <thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Mid</th><th>Fill</th><th>Spread</th><th>Impact</th><th>Shortfall</th></tr></thead>
-          <tbody id="fills-tbody"></tbody>
-        </table>
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Order &amp; <span class="term" data-term="shortfall">Implementation Shortfall</span> Blotter</h3>
+            <div class="card-subtitle">
+              Every simulated/paper fill priced against live <span class="term" data-term="spread_bps">Spread (bps)</span> and <span class="term" data-term="sqrt_impact">Square-Root Impact</span>.
+            </div>
+          </div>
+          <button class="help-btn" onclick="openHelp('shortfall_blotter')">? Help</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Ticker</th>
+                <th>Side</th>
+                <th>Shares</th>
+                <th><span class="term" data-term="mid_price">Mid</span></th>
+                <th>Fill</th>
+                <th><span class="term" data-term="spread_bps">Spread</span></th>
+                <th><span class="term" data-term="sqrt_impact">Impact</span></th>
+                <th><span class="term" data-term="shortfall">Shortfall</span></th>
+              </tr>
+            </thead>
+            <tbody id="fills-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
+
   </section>
 
-  <!-- TAB 4 -->
+  <!-- ========================================================= TAB 2: QUANT ACADEMY & DESK SOULS -->
   <section id="tab-academy" class="tab">
-    <div class="card" style="margin-bottom:18px;">
-      <h3 id="edu-header">Quant Educator — Worked Arithmetic on Selected Trial</h3>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title" id="edu-header">Quant Educator — Worked Arithmetic on Selected Trial</h3>
+          <div class="card-subtitle">Step-by-step numbers from your selected trial plugged directly into our <code>qtmath</code> formulas.</div>
+        </div>
+        <button class="help-btn" onclick="openHelp('educator_box')">? Help</button>
+      </div>
       <div id="edu-cards"></div>
     </div>
+
     <div class="card">
-      <h3>Micro-Fund Desk Roster &amp; SOUL Governance (MF-RFC-0002 / MF-RFC-0003)</h3>
-      <table>
-        <thead><tr><th>Seat / SOUL</th><th>Model</th><th>Thinking Effort</th><th>Role &amp; Authority</th></tr></thead>
-        <tbody id="souls-tbody"></tbody>
-      </table>
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Interactive Quantitative Trading Glossary</h3>
+          <div class="card-subtitle">Plain-English dictionary of every quantitative, statistical, and execution term in the Cockpit.</div>
+        </div>
+        <button class="help-btn" onclick="openHelp('glossary_box')">? Help</button>
+      </div>
+      <input type="text" id="glossary-filter" class="glossary-search" placeholder="Search any term (e.g., Sharpe, Cointegration, Kelly, Shortfall, ES_95)..." oninput="renderGlossary()" />
+      <div class="glossary-grid" id="glossary-grid"></div>
     </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">Micro-Fund Desk Roster &amp; SOUL Governance (MF-RFC-0002 / MF-RFC-0003)</h3>
+          <div class="card-subtitle">Separation of duties across our 7 AI agent seats — signal creators never grade their own risk.</div>
+        </div>
+        <button class="help-btn" onclick="openHelp('souls_box')">? Help</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Seat / SOUL</th><th>Gemini Model</th><th>Thinking Effort</th><th>Mandate &amp; Veto / Sign-Off Authority</th></tr></thead>
+          <tbody id="souls-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
   </section>
 </main>
 
-<script>
-let STATE = { overview: null, trials: [], selectedTrial: null };
+<!-- Floating Technical Tooltip -->
+<div id="term-tooltip"></div>
 
-function switchTab(name, btn) {
-  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
-  document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
-  btn.classList.add('active');
+<!-- Per-Screen & Per-Box Help Modal -->
+<div id="help-modal" class="modal-backdrop" onclick="if(event.target===this)closeHelp()">
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2 id="help-modal-title">Help</h2>
+      <button class="help-btn" onclick="closeHelp()">Close &times;</button>
+    </div>
+    <div id="help-modal-body"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   1. COMPREHENSIVE TECHNICAL GLOSSARY (Powers Every Tooltip + Glossary Grid)
+   ========================================================================= */
+const GLOSSARY = {
+  execution_mode: {
+    title: "Execution Mode Lock (PAPER vs. LIVE)",
+    rfc: "MF-RFC-0200 §7",
+    body: "Hardware-style safety lock controlling whether the platform can route real-money orders. Locked to PAPER during research and multi-week simulation so zero real dollars can be risked accidentally.",
+    guide: "Safe default: EXECUTION: PAPER"
+  },
+  alpaca_feed: {
+    title: "Alpaca Market Data & Paper Broker Status",
+    rfc: "MF-RFC-0201 §4",
+    body: "Shows whether your Alpaca Paper API keys in .env are connected. 'ALPACA PAPER: READY' means we can sync real US stock/ETF bars (IEX feed) and run paper execution.",
+    guide: "Green = Real Alpaca connection active"
+  },
+  trials_n: {
+    title: "Cumulative Trial Count (N)",
+    rfc: "MF-RFC-0101 §3.4",
+    body: "The total number of backtests ever run in this fund, locked inside an append-only SQLite table that blocks deletion. Testing 20 random ideas gives a 64% chance of finding a fake winner by luck—tracking N lets us adjust our skepticism automatically.",
+    guide: "Formula: P(>=1 fake win) = 1 - (1 - 0.05)^N"
+  },
+  auto_tick: {
+    title: "Automatic Background Paper-Soak Heartbeat",
+    rfc: "MF-RFC-0203 §5",
+    body: "Instead of clicking buttons manually, the Cockpit server automatically runs a Gate 3 paper-simulation tick every N seconds in the background—marking positions to market, checking risk circuit breakers, and logging simulated fills.",
+    guide: "Configurable via FUND_AUTO_TICK_SECONDS in .env"
+  },
+  sharpe: {
+    title: "Annualized Sharpe Ratio (SR)",
+    rfc: "MF-RFC-0103 §4.2",
+    body: "Excess return earned above the 3% risk-free rate per unit of volatility (annualized by multiplying daily Sharpe by sqrt(252) = 15.87). Measures how smooth a return stream is, though it must always be paired with tail-loss metrics (ES_95 & MaxDD).",
+    guide: "< 0.5 Weak · 0.8-1.5 Solid · > 2.5 Suspect look-ahead bug!"
+  },
+  t_stat: {
+    title: "t-Statistic of a Sharpe Ratio",
+    rfc: "MF-RFC-0101 §3.2",
+    body: "Signal-to-noise proof that a positive Sharpe ratio came from real edge rather than a short lucky streak. Computed as Annual Sharpe * sqrt(Years). A Sharpe of 1.0 needs 4 full years of out-of-sample data just to reach t = 2.0!",
+    guide: "Gate 2 Passing Bar: t-Stat >= 2.00 (~95% confidence)"
+  },
+  sr0: {
+    title: "Expected Maximum Luck Sharpe (SR0)",
+    rfc: "MF-RFC-0101 §4.3",
+    body: "If you tested N completely worthless coin-flip strategies, how high a Sharpe would the single luckiest one display purely by chance? As N grows (e.g., 50 tries -> SR0 ~ 1.14), your bot must clear a higher bar to prove it isn't just data-snooping luck.",
+    guide: "Your strategy's Sharpe MUST beat SR0"
+  },
+  deflated_sharpe: {
+    title: "Deflated Sharpe Ratio (DSR)",
+    rfc: "MF-RFC-0101 §4.3",
+    body: "The probability (%) that your strategy has genuine positive skill AFTER penalizing for total trials N, short sample length, negative return skewness, and fat-tailed crash kurtosis.",
+    guide: "Gate 2 Passing Bar: DSR >= 65%"
+  },
+  cagr: {
+    title: "Compound Annual Growth Rate (CAGR)",
+    rfc: "MF-RFC-0102 §3.2",
+    body: "True geometric annual rate at which $100,000 compounded over the out-of-sample period, after volatility drag (mean - sigma^2/2) and transaction costs.",
+    guide: "Compounded wealth growth per year"
+  },
+  vol_drag: {
+    title: "Volatility Drag (sigma^2 / 2)",
+    rfc: "MF-RFC-0103 §3.2",
+    body: "Because +50% followed by -50% leaves you down -25% (not 0%), return variance eats away at compounded growth at a rate of half the variance (sigma^2 / 2). Lowering volatility directly boosts long-run wealth.",
+    guide: "Compounded growth ~ Arithmetic Mean - 0.5 * Vol^2"
+  },
+  ff_alpha: {
+    title: "Fama-French Orthogonal Net Alpha",
+    rfc: "MF-RFC-0103 §4.1",
+    body: "Annualized return left over AFTER regressing out plain stock-market exposure (MKT), small-cap tilt (SMB), and value-stock tilt (HML). Tells you whether the bot creates true independent profit instead of just mimicking passive ETFs while charging turnover costs.",
+    guide: "Gate 2 Passing Bar: Alpha > +0.50%/yr"
+  },
+  beta_mkt: {
+    title: "Market Beta (beta_MKT)",
+    rfc: "MF-RFC-0103 §4.1",
+    body: "How sensitively the bot moves with the S&P 500 (SPY). Beta = 1.00 moves 1:1 with the stock market; Beta = 0.00 is market-neutral (uncorrelated with stock crashes).",
+    guide: "Pairs bots require |Beta| <= 0.20 · Rotation bots <= 0.85"
+  },
+  max_drawdown: {
+    title: "Maximum Drawdown (MaxDD)",
+    rfc: "MF-RFC-0103 §4.4",
+    body: "Worst historical peak-to-trough percentage drop in portfolio equity before recovering a new high. Captures the worst real-time psychological and capital pain an investor would have endured.",
+    guide: "Micro-Fund Bot Budget: MaxDD <= 12.00%"
+  },
+  circuit_breaker: {
+    title: "Automated Risk Circuit Breaker",
+    rfc: "MF-RFC-0002 §5.4",
+    body: "Hard safety fuse inside RiskSentinel middleware. Automatically halts new entries and flattens positions to 100% cash if strategy drawdown reaches 12% or a single-day crash breaches the Expected Shortfall (ES_95) multiple.",
+    guide: "Protects against runaway tail blow-ups"
+  },
+  var_95: {
+    title: "Daily 95% Value at Risk (VaR_95)",
+    rfc: "MF-RFC-0103 §4.4",
+    body: "Dollar loss threshold at the edge of the worst 5% of trading days (1.645 * daily_vol * Equity). On 19 out of 20 trading days, loss should stay smaller than VaR_95—but VaR alone doesn't say how bad that 20th day gets (see ES_95).",
+    guide: "Formula: VaR_95 = 1.645 * sigma_day * Equity"
+  },
+  es_95: {
+    title: "Daily 95% Expected Shortfall (ES_95)",
+    rfc: "MF-RFC-0103 §4.4",
+    body: "Average dollar loss GIVEN that you are experiencing one of the worst 5% tail days. Superior to VaR because it measures how severe bad crash days actually get.",
+    guide: "Always larger and more honest than VaR_95"
+  },
+  garch_vol: {
+    title: "GARCH(1,1) Forecast Volatility",
+    rfc: "MF-RFC-0102 §2.5",
+    body: "Market calm clusters with calm, and storms cluster with storms. GARCH updates tomorrow's expected volatility from today's shock so RiskSentinel automatically shrinks bet sizes during turbulent weeks.",
+    guide: "sigma_t^2 = omega + alpha * shock^2 + beta * sigma_{t-1}^2"
+  },
+  kelly_cap: {
+    title: "Fractional Kelly Position Ceiling",
+    rfc: "MF-RFC-0103 §4.3",
+    body: "Kelly computes the theoretical bet size maximizing long-run log growth, but full Kelly experiences brutal swings if your edge estimate is slightly noisy. Our charter locks bots to at most Half-Kelly (0.5x) in research and Quarter-Kelly (0.25x) in soak/live.",
+    guide: "Half-Kelly keeps ~75% of growth with ~75% less variance"
+  },
+  walk_forward: {
+    title: "Purged Walk-Forward Validation",
+    rfc: "MF-RFC-0101 §4.2",
+    body: "Trains parameters strictly on a block of past dates, purges overlapping boundary bars so future information cannot leak, tests on the unseen next block, and rolls forward through history. Every equity curve shown here is 100% Out-of-Sample.",
+    guide: "Signal at bar t ALWAYS executes no earlier than bar t + 1"
+  },
+  net_equity: {
+    title: "Net Portfolio Equity (After Friction)",
+    rfc: "MF-RFC-0104 §2",
+    body: "What your account actually keeps after paying bid-ask spreads and square-root market impact on every single rebalance.",
+    guide: "Solid cyan curve on the Equity Graph"
+  },
+  gross_equity: {
+    title: "Gross Theoretical Equity (Before Friction)",
+    rfc: "MF-RFC-0104 §2.4",
+    body: "What a frictionless textbook paper model would have earned at mid-prices with zero spread or slippage. The gap between Gross and Net visualizes exact execution cost leakage.",
+    guide: "Dashed slate curve on the Equity Graph"
+  },
+  spy_benchmark: {
+    title: "SPY Buy-and-Hold Benchmark",
+    rfc: "MF-RFC-0103 §4.1",
+    body: "What passively holding $100,000 in the S&P 500 ETF (SPY) over the exact same out-of-sample dates produced. Helps you compare return AND crash smoothness visually.",
+    guide: "Violet curve (click legend item to show/hide)"
+  },
+  mid_price: {
+    title: "Mid Price",
+    rfc: "MF-RFC-0104 §2.1",
+    body: "Halfway price between the highest buyer quote (Bid) and lowest seller quote (Ask): (Bid + Ask) / 2. Represents instantaneous fair value before paying the spread to trade.",
+    guide: "Buying pays above Mid (Ask); selling receives below Mid (Bid)"
+  },
+  spread_bps: {
+    title: "Quoted Bid-Ask Spread (bps)",
+    rfc: "MF-RFC-0104 §2.1",
+    body: "Cost of immediacy charged by market makers, measured in basis points (1 bp = 0.01% of price). Crossing a 4 bps spread loses 2 bps entering and 2 bps exiting.",
+    guide: "ExecutionRouter pauses entries if Spread > 25 bps"
+  },
+  sqrt_impact: {
+    title: "Square-Root Market Impact (bps)",
+    rfc: "MF-RFC-0104 §2.3",
+    body: "How much your own order pushes the market price against you: Y * daily_vol * sqrt(Order_Shares / Daily_Volume). Small personal micro-fund orders enjoy tiny impact in liquid ETFs!",
+    guide: "dP/P = Y * sigma * sqrt(Q / V)"
+  },
+  shortfall: {
+    title: "Implementation Shortfall ($)",
+    rfc: "MF-RFC-0104 §2.4",
+    body: "Total dollar slippage between theoretical paper value at the decision-time Mid Price and the actual dollars paid/received on fills. If friction eats >55% of gross gains, RiskSentinel vetoes the bot.",
+    guide: "Shortfall = Paper P&L - Realized Fill P&L"
+  },
+  gross_exposure: {
+    title: "Gross Portfolio Exposure",
+    rfc: "MF-RFC-0103 §2",
+    body: "Sum of absolute position weights (|Longs| + |Shorts|). For example, +40% Long XLK and -40% Short QQQ has 80% Gross Exposure and 0% Net Exposure.",
+    guide: "Capped at <= 100% (1.0x unlevered ceiling)"
+  },
+  timeframe: {
+    title: "Bar Timeframe (1d, 1h, 15m)",
+    rfc: "MF-RFC-0201 §2.1",
+    body: "Candle interval on which signals evaluate after bar completion: 1d (252 bars/yr, lowest spread drag), 1h (1,638 regular US session bars/yr), or 15m (6,552 bars/yr).",
+    guide: "Start on 1d bars to minimize transaction leakage"
+  },
+  data_source: {
+    title: "Market Data Provenance (alpaca_iex vs. synthetic_fixture)",
+    rfc: "MF-RFC-0201 §5",
+    body: "Identifies where price bars came from. 'alpaca_iex' is real historical US exchange data from Alpaca; 'synthetic_fixture' is an offline lab test generator that RiskSentinel automatically blocks from promoting any bot to Gate 2+.",
+    guide: "Only real market data (alpaca_iex / sip) can pass Gate 2"
+  },
+  paper_live: {
+    title: "Gate 3 Simulation Mode (paper_live vs. alpaca_paper)",
+    rfc: "MF-RFC-0202 §5",
+    body: "'paper_live' simulates bid-ask + impact fills locally in SQLite against synced market quotes; 'alpaca_paper' routes orders directly to your risk-free Alpaca Paper brokerage sandbox.",
+    guide: "Minimum 3-4 weeks of clean real-data soak required before Gate 4"
+  },
+  audit_verdict: {
+    title: "Risk Sentinel Gate 2 Verdict (PASS vs. VETO)",
+    rfc: "MF-RFC-0002 §3.1",
+    body: "Independent Red-Team decision. RiskSentinel holds unilateral VETO power: if ANY of the 6 statistical, alpha, drawdown, friction, or real-data checks fails, the bot is blocked from capital promotion.",
+    guide: "All 6 checks must be PASS to reach Gate 2"
+  },
+  cointegration: {
+    title: "Cointegration, ADF Test & Half-Life",
+    rfc: "MF-RFC-0102 §2.3-2.4",
+    body: "Two assets can have 95% daily correlation (like XLK and QQQ) yet still drift permanently apart! Cointegration means their price spread is tethered by an economic rubber band (verified by ADF t-stat < -2.57) that snaps halfway shut every 'Half-Life' days.",
+    guide: "Never trade pairs mean reversion without passing the ADF test"
+  },
+  hmm_regime: {
+    title: "Filtered Hidden Markov Model (HMM) Regime",
+    rfc: "MF-RFC-0101 §4.5",
+    body: "Infers the probability that the market is currently in a Calm/Trending state vs. a Stressed/High-Volatility state using strictly past returns (forward Bayesian filter—zero future look-ahead).",
+    guide: "Used to step aside or shift defensive during market storms"
+  },
+  gate_0: {
+    title: "Gate 0 — Hypothesis RFC",
+    rfc: "MF-RFC-0002 §4",
+    body: "Written specification in docs/strategies/ explaining who is on the other side of the trade, the exact math, and what evidence would falsify the idea—before writing backtest code.",
+    guide: "Stage 1 of 5 before live money"
+  },
+  gate_1: {
+    title: "Gate 1 — Purged Walk-Forward Backtest",
+    rfc: "MF-RFC-0002 §4",
+    body: "Historical out-of-sample test enforcing lag >= 1 execution, realistic bid-ask + square-root impact costs, and permanent logging into Trial Counter N.",
+    guide: "Stage 2 of 5 before live money"
+  },
+  gate_2: {
+    title: "Gate 2 — Risk Sentinel Red-Team Audit",
+    rfc: "MF-RFC-0002 §4",
+    body: "Independent verification clearing t-Stat >= 2.0, Deflated Sharpe >= 65%, positive Fama-French orthogonal alpha, MaxDD <= 12%, friction survival, and real Alpaca market data.",
+    guide: "Stage 3 of 5 before live money"
+  },
+  gate_3: {
+    title: "Gate 3 — Multi-Week Real-Data Paper Soak",
+    rfc: "MF-RFC-0002 §4",
+    body: "3 to 4+ weeks of continuous automatic forward paper trading on live market quotes with zero mid-run code tweaks, verifying that real fills match modeled Implementation Shortfall.",
+    guide: "Stage 4 of 5 before live money"
+  },
+  gate_4: {
+    title: "Gate 4 — Principal Comprehension & Graduated Live Capital",
+    rfc: "MF-RFC-0002 §4",
+    body: "Requires Quant Educator comprehension co-sign ('Zero Black Boxes') plus your explicit manual key/env unlock, starting with a small pilot allocation and armed circuit breakers.",
+    guide: "Final stage — strictly locked by Human Principal"
+  }
+};
+
+// Phrases automatically wrapped with dotted tooltips inside dynamic prose/tables
+const AUTO_TERM_PATTERNS = [
+  [/\bSharpe t-Statistic\b/g, "t_stat"],
+  [/\bsharpe_t_stat\b/g, "t_stat"],
+  [/\bt-stat\b/gi, "t_stat"],
+  [/\bDeflated Sharpe\b/g, "deflated_sharpe"],
+  [/\bDSR\b/g, "deflated_sharpe"],
+  [/\bSR0\b/g, "sr0"],
+  [/\bFama-French\b/g, "ff_alpha"],
+  [/\bbeta_MKT\b/g, "beta_mkt"],
+  [/\bMax Drawdown\b/g, "max_drawdown"],
+  [/\bImplementation Shortfall\b/gi, "shortfall"],
+  [/\bsquare-root market impact\b/gi, "sqrt_impact"],
+  [/\bbid-ask spread\b/gi, "spread_bps"],
+  [/\bsynthetic_fixture\b/g, "data_source"],
+  [/\balpaca_iex\b/g, "data_source"],
+  [/\bHalf-Kelly\b/g, "kelly_cap"],
+  [/\bES_95\b/g, "es_95"],
+  [/\bVaR_95\b/g, "var_95"],
+  [/\bHMM\b/g, "hmm_regime"],
+  [/\bADF\b/g, "cointegration"],
+  [/\bhalf-life\b/gi, "cointegration"]
+];
+
+function enrichTextWithTooltips(rawText) {
+  let safe = String(rawText || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+  for (const [regex, key] of AUTO_TERM_PATTERNS) {
+    safe = safe.replace(regex, match => `<span class="term" data-term="${key}">${match}</span>`);
+  }
+  return safe;
 }
 
-function pct(v) { return (v * 100).toFixed(2) + '%'; }
-function usd(v) { return '$' + Number(v).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+/* =========================================================================
+   2. PER-SCREEN & PER-BOX HELP MODALS (`?`)
+   ========================================================================= */
+const HELP_TOPICS = {
+  screen_guide: {
+    title: "Welcome to Your Quant Micro-Fund Cockpit",
+    what: "This Cockpit is your single pane of glass for researching, auditing, paper-soaking, and understanding quantitative trading bots before any real money is ever put at risk.",
+    how: [
+      "Everything operational lives on Tab 1 (Fund Desk): click any row in the Research Trial Ledger and the top KPIs, both interactive graphs, and the Risk Sentinel audit update immediately in place.",
+      "Background ticks happen automatically every N seconds (shown by the glowing AUTO-SOAK pill in the top right)—no manual run buttons needed.",
+      "Hover over any word with a dotted underline for a plain-English explanation, or switch to Tab 2 (Quant Academy & Desk SOULs) to see your selected trial's numbers worked out step-by-step."
+    ],
+    why: "Combining strict statistical filters with complete transparency ensures we never deploy a 'black-box' bot you don't understand or a lucky backtest that fails in live trading."
+  },
+  kpi_strip: {
+    title: "Selected Trial & Live Soak KPI Strip",
+    what: "Summarizes the four core questions for whichever Research Trial you currently have selected, alongside your live automatic Gate 3 Paper-Soak equity.",
+    how: [
+      "Card 1 (Sharpe & Proof): Look for Sharpe > Luck SR0, t-Stat >= 2.00, and Deflated Sharpe (DSR) >= 65%. If below, the result could easily be random noise.",
+      "Card 2 (Orthogonal Alpha): Shows annualized return AFTER subtracting plain stock-market movement (Beta). Positive FF Alpha means the bot adds true new value to your portfolio.",
+      "Card 3 (Tail Risk): Shows historical Max Drawdown (budget <= 12%) plus how many dollars a bad 5% tail day is expected to lose (ES_95).",
+      "Card 4 (Live Auto-Soak): Shows the forward paper portfolio ticking automatically in the background."
+    ],
+    why: "Prevents getting seduced by raw return % without checking whether it was just lucky noise, leveraged market beta, or exposed to deep crash risk."
+  },
+  equity_chart: {
+    title: "Interactive Out-of-Sample Equity & Friction Graph",
+    what: "Plots how $100,000 evolved strictly on unseen Out-of-Sample walk-forward dates—comparing Net Equity (cyan), Gross Pre-Friction Equity (dashed slate), and passive SPY Buy & Hold (violet).",
+    how: [
+      "Hover anywhere to inspect the exact date, dollar values, % return, and cumulative dollars lost to bid-ask spread & market impact.",
+      "Use your mouse scroll wheel (or + / - / Reset buttons) to zoom into specific market regimes like the 2022 bear market, and click-drag left or right to pan.",
+      "Click any item in the legend above the chart to toggle Net, Gross, or SPY on and off."
+    ],
+    why: "Many trading ideas look great on Gross mid-prices (dashed line) and bleed out once real spreads are deducted (cyan line). Seeing both together—plus SPY—exposes execution drag immediately."
+  },
+  drawdown_chart: {
+    title: "Interactive Underwater Drawdown & Circuit-Breaker Graph",
+    what: "Shows how far below its highest historical peak the bot sat on every single day (0% = at an all-time high; -8% = down 8% from peak), relative to our -12.00% automated kill-switch line.",
+    how: [
+      "Zooming, panning, and hovering are 100% synchronized with the Equity Graph next to it.",
+      "If the red drawdown curve touches the amber -12.00% line (or if a single-day crash breaches the ES_95 tail threshold), RiskSentinel halts the bot to cash—appearing as a flat horizontal line afterward."
+    ],
+    why: "In compounding, avoiding deep holes matters as much as finding gains: a -10% dip needs +11.1% to recover, while a -50% crash demands +100% just to break even."
+  },
+  trial_ledger: {
+    title: "Append-Only Research Trial Ledger (1..N)",
+    what: "Permanent laboratory notebook recording every walk-forward backtest ever run. Protected by database triggers so failed trials can never be deleted or hidden.",
+    how: [
+      "Click any row to load that trial across the KPIs, Equity & Drawdown graphs, Risk Sentinel Audit, and Tab 2 Quant Educator cards.",
+      "Compare 'synthetic_fixture' rows (offline simulated market labs) with 'alpaca_iex' rows (real 2021-2026 US ETF market history). Notice how Trial #4 (XLK-QQQ pairs) traded 162 times on synthetic data but wisely took 0 trades on real Alpaca data when its cointegration test saw the pair wasn't stationary!"
+    ],
+    why: "If an AI researcher tries 50 variations and hides the 49 losers, you will fund an overfit mirage. Counting every trial N keeps Deflated Sharpe honest."
+  },
+  risk_audit: {
+    title: "Risk Sentinel — Gate 2 Independent Red-Team Audit",
+    what: "An automated 6-point adversarial checklist operated by our Chief Risk Officer SOUL. If even ONE check fails, the bot receives a VETO and cannot advance to Gate 2/3/4.",
+    how: [
+      "Green PASS badges clear institutional thresholds; Red VETO badges pinpoint the exact weakness (e.g., t-Stat < 2.0, negative factor alpha, drawdown > 12%, friction eating >55% of gains, or running on synthetic data instead of real Alpaca bars)."
+    ],
+    why: "Separates creative research ('what might make money?') from cold survival auditing ('can we prove this isn't noise, beta, or a cost trap?')."
+  },
+  gate_pipeline: {
+    title: "5-Gate Strategy Promotion Pipeline",
+    what: "Tracks where each registered bot sits on our mandatory 5-step safety ladder from initial idea to real capital.",
+    how: [
+      "G0_RFC (written hypothesis) -> G1_BACKTEST (walk-forward tested) -> G2_RISK_APPROVED (passed all 6 Risk Sentinel checks on real market data) -> G3_SIM_SOAK (3-4+ weeks of live-quote paper trading) -> G4_LIVE (Quant Educator co-sign + your manual live unlock)."
+    ],
+    why: "Guarantees no bot ever touches your brokerage capital until its code, risk limits, and live execution friction have been proven over weeks of real market data."
+  },
+  soak_nav: {
+    title: "Gate 3 Automatic Paper-Soak Snapshots",
+    what: "Live time-series log of your forward paper-simulation portfolio, recorded automatically by the background scheduler every N seconds.",
+    how: [
+      "Tracks exact share holdings marked to latest market mid-prices, current Gross Exposure (0% = sitting safely in cash), GARCH forecast volatility, and daily bad-day Expected Shortfall (ES_95)."
+    ],
+    why: "Lets us verify over several weeks that live data feeds, state persistence, and risk sizing behave identically to historical expectations."
+  },
+  shortfall_blotter: {
+    title: "Order & Implementation Shortfall Blotter",
+    what: "Trade-by-trade execution tape comparing the fair Mid Price at the moment a signal fired against the actual Fill Price after crossing the bid-ask spread and market impact.",
+    how: [
+      "Inspect Spread (bps) and Impact (bps) alongside Shortfall ($): positive shortfall is the exact dollar friction paid to liquidity providers on that trade."
+    ],
+    why: "Execution is where high-turnover quant bots silently leak their edge. Tracking shortfall on every paper fill ensures zero surprises when going live."
+  },
+  educator_box: {
+    title: "Quant Educator — Live Worked Arithmetic",
+    what: "Takes the exact outputs of your currently selected trial and walks through the underlying math step by step in plain English, bridging each concept to long-term equity investing.",
+    how: [
+      "Select different trials on Tab 1 (for example, Trial #2 vs. Trial #3) and return here to compare how the worked numbers change."
+    ],
+    why: "Enforces our Charter's Zero Black Boxes mandate: you own both the tool and the mathematical intuition behind every number."
+  },
+  glossary_box: {
+    title: "Interactive Quantitative Glossary",
+    what: "Complete searchable reference of every metric, statistical test, execution cost term, and governance gate used across the platform.",
+    how: [
+      "Type any keyword into the search bar to filter definitions, formulas, and practical rules of thumb."
+    ],
+    why: "Gives you an always-available reference manual right inside the tool."
+  },
+  souls_box: {
+    title: "Micro-Fund Desk Roster & SOUL Governance",
+    what: "Lists the 7 specialized AI agent positions running your micro-fund, their assigned Gemini 4 models, thinking effort levels, and institutional checks and balances.",
+    how: [
+      "Notice how Alpha Researcher proposes signals, Risk Sentinel holds unilateral veto power, Execution Trader guards slippage, and Quant Educator co-signs your comprehension before Gate 4."
+    ],
+    why: "Prevents confirmation bias by ensuring no single agent designs a strategy and approves its own risk."
+  }
+};
 
-function renderEquitySvg(curve) {
-  const svg = document.getElementById('equity-svg');
-  if (!curve || curve.length < 2) {
-    svg.innerHTML = '<text x="320" y="125" fill="#93a4c3" text-anchor="middle" font-size="13">No trial curve yet — click "Run Walk-Forward + Paper Soak Tick" above.</text>';
+/* =========================================================================
+   3. STATE & SYNCHRONIZED INTERACTIVE CHART ENGINE (Zoom, Pan, Hover)
+   ========================================================================= */
+const STATE = {
+  overview: null,
+  selectedTrialId: null,
+  selectedTrialData: null,
+  curve: [],
+  seriesVisible: { net: true, gross: true, spy: true },
+  zoomStart: 0,     // inclusive index
+  zoomEnd: 0,       // inclusive index
+  hoverIdx: null,
+  isDragging: false,
+  dragStartX: 0,
+  dragStartWindow: [0, 0],
+  nextTickCountdown: null
+};
+
+function pct(v) { return (Number(v) * 100).toFixed(2) + "%"; }
+function spct(v) { const n = Number(v) * 100; return (n >= 0 ? "+" : "") + n.toFixed(2) + "%"; }
+function usd(v) {
+  return "$" + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+  document.querySelectorAll("nav button.tab-btn").forEach(el => el.classList.remove("active"));
+  document.getElementById("tab-" + name).classList.add("active");
+  btn.classList.add("active");
+}
+
+function openHelp(topicKey) {
+  const t = HELP_TOPICS[topicKey] || HELP_TOPICS.screen_guide;
+  document.getElementById("help-modal-title").textContent = t.title;
+  const bullets = (t.how || []).map(item => `<li>${enrichTextWithTooltips(item)}</li>`).join("");
+  document.getElementById("help-modal-body").innerHTML = `
+    <div class="modal-section">
+      <h4>What Is Happening Here?</h4>
+      <p>${enrichTextWithTooltips(t.what)}</p>
+    </div>
+    <div class="modal-section">
+      <h4>How to Read &amp; Use It</h4>
+      <ul>${bullets}</ul>
+    </div>
+    <div class="modal-section" style="margin-bottom:0;">
+      <h4>Why It Matters for Your Portfolio</h4>
+      <p>${enrichTextWithTooltips(t.why)}</p>
+    </div>
+  `;
+  document.getElementById("help-modal").classList.add("open");
+}
+
+function closeHelp() {
+  document.getElementById("help-modal").classList.remove("open");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeHelp(); });
+
+/* Tooltip Positioning */
+const ttEl = document.getElementById("term-tooltip");
+document.addEventListener("mouseover", e => {
+  const target = e.target.closest(".term");
+  if (!target) {
+    ttEl.style.display = "none";
     return;
   }
-  const vals = curve.flatMap(p => [p.net, p.gross]);
-  const lo = Math.min(...vals) * 0.995;
-  const hi = Math.max(...vals) * 1.005;
+  const key = target.dataset.term;
+  const info = GLOSSARY[key];
+  if (!info) return;
+  ttEl.innerHTML = `
+    <div class="tt-title"><span>${info.title}</span><span class="tt-rfc">${info.rfc}</span></div>
+    <div class="tt-body">${info.body}</div>
+    <div class="tt-guide">${info.guide}</div>
+  `;
+  ttEl.style.display = "block";
+  positionTooltip(e);
+});
+document.addEventListener("mousemove", e => {
+  if (ttEl.style.display === "block") positionTooltip(e);
+});
+function positionTooltip(e) {
+  const pad = 14;
+  const rect = ttEl.getBoundingClientRect();
+  let x = e.clientX + pad;
+  let y = e.clientY + pad;
+  if (x + rect.width > window.innerWidth - 12) x = e.clientX - rect.width - pad;
+  if (y + rect.height > window.innerHeight - 12) y = e.clientY - rect.height - pad;
+  ttEl.style.left = Math.max(8, x) + "px";
+  ttEl.style.top = Math.max(8, y) + "px";
+}
+
+/* Series Toggle & Synchronized Zoom / Pan */
+function toggleSeries(key) {
+  STATE.seriesVisible[key] = !STATE.seriesVisible[key];
+  const leg = document.getElementById("leg-" + key);
+  if (leg) leg.classList.toggle("muted-series", !STATE.seriesVisible[key]);
+  drawCharts();
+}
+
+function resetZoom() {
+  const n = STATE.curve.length;
+  STATE.zoomStart = 0;
+  STATE.zoomEnd = Math.max(0, n - 1);
+  STATE.hoverIdx = null;
+  drawCharts();
+}
+
+function zoomChart(factor, anchorRatio = 0.5) {
+  const n = STATE.curve.length;
+  if (n < 4) return;
+  const curSpan = Math.max(4, STATE.zoomEnd - STATE.zoomStart);
+  const newSpan = Math.min(n - 1, Math.max(8, Math.round(curSpan * factor)));
+  const anchor = STATE.zoomStart + curSpan * anchorRatio;
+  let s = Math.round(anchor - newSpan * anchorRatio);
+  let e = s + newSpan;
+  if (s < 0) { e -= s; s = 0; }
+  if (e > n - 1) { s -= (e - (n - 1)); e = n - 1; }
+  STATE.zoomStart = Math.max(0, s);
+  STATE.zoomEnd = Math.min(n - 1, e);
+  drawCharts();
+}
+
+function getVisibleSlice() {
+  if (!STATE.curve.length) return [];
+  return STATE.curve.slice(STATE.zoomStart, STATE.zoomEnd + 1);
+}
+
+function drawCharts() {
+  drawEquityChart();
+  drawDrawdownChart();
+}
+
+function drawEquityChart() {
+  const svg = document.getElementById("equity-svg");
+  const readout = document.getElementById("equity-readout");
+  const slice = getVisibleSlice();
+  if (slice.length < 2) {
+    svg.innerHTML = `<text x="320" y="140" fill="#94a3b8" text-anchor="middle" font-size="13">No walk-forward trial curve loaded.</text>`;
+    readout.style.display = "none";
+    return;
+  }
+
+  const ox = 80, oy = 18, W = 544, H = 224;
+  let vals = [];
+  slice.forEach(p => {
+    if (STATE.seriesVisible.net) vals.push(p.net);
+    if (STATE.seriesVisible.gross) vals.push(p.gross);
+    if (STATE.seriesVisible.spy && p.spy != null) vals.push(p.spy);
+  });
+  if (!vals.length) vals = slice.map(p => p.net);
+
+  const lo = Math.min(...vals) * 0.994;
+  const hi = Math.max(...vals) * 1.006;
   const span = Math.max(hi - lo, 1);
-  const W = 620, H = 210, ox = 10, oy = 15;
-  const mapPts = key => curve.map((p, i) => {
-    const x = ox + (i / (curve.length - 1)) * W;
-    const y = oy + H - ((p[key] - lo) / span) * H;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+
+  const xOf = i => ox + (i / (slice.length - 1)) * W;
+  const yOf = v => oy + H - ((v - lo) / span) * H;
+  const poly = (key) => slice
+    .map((p, i) => p[key] != null ? `${xOf(i).toFixed(1)},${yOf(p[key]).toFixed(1)}` : null)
+    .filter(Boolean)
+    .join(" ");
+
+  const t0 = (slice[0].t || "").slice(0, 10);
+  const tMid = (slice[Math.floor(slice.length / 2)].t || "").slice(0, 10);
+  const t1 = (slice[slice.length - 1].t || "").slice(0, 10);
+
+  const isZoomed = STATE.zoomStart > 0 || STATE.zoomEnd < STATE.curve.length - 1;
+  document.getElementById("zoom-range-label").textContent =
+    isZoomed ? `Zoomed: ${t0} → ${t1} (${slice.length} pts)` : `Full window: ${t0} → ${t1}`;
+
+  let hoverMarkup = "";
+  if (STATE.hoverIdx != null && STATE.hoverIdx >= 0 && STATE.hoverIdx < slice.length) {
+    const p = slice[STATE.hoverIdx];
+    const hx = xOf(STATE.hoverIdx);
+    const hy = yOf(p.net);
+    hoverMarkup += `<line x1="${hx.toFixed(1)}" y1="${oy}" x2="${hx.toFixed(1)}" y2="${oy+H}" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3" />`;
+    if (STATE.seriesVisible.spy && p.spy != null) {
+      hoverMarkup += `<circle cx="${hx.toFixed(1)}" cy="${yOf(p.spy).toFixed(1)}" r="3.8" fill="#c084fc" />`;
+    }
+    if (STATE.seriesVisible.gross) {
+      hoverMarkup += `<circle cx="${hx.toFixed(1)}" cy="${yOf(p.gross).toFixed(1)}" r="3.8" fill="#94a3b8" />`;
+    }
+    if (STATE.seriesVisible.net) {
+      hoverMarkup += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4.6" fill="#38bdf8" stroke="#030509" stroke-width="1.5" />`;
+    }
+    const netPct = spct((p.net / 100000) - 1);
+    const spyLine = p.spy != null ? ` · <span style="color:#c084fc">SPY: ${usd(p.spy)} (${spct((p.spy/100000)-1)})</span>` : "";
+    readout.innerHTML = `
+      <div><strong>${(p.t || "").slice(0, 10)}</strong> · <span style="color:#38bdf8">Net: ${usd(p.net)} (${netPct})</span></div>
+      <div style="color:#cbd5e1">Gross: ${usd(p.gross)} · Friction Drag: ${usd(p.friction_usd || (p.gross - p.net))}${spyLine}</div>
+    `;
+    readout.style.display = "block";
+  } else {
+    readout.style.display = "none";
+  }
+
   svg.innerHTML = `
-    <polyline fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="4 3" points="${mapPts('gross')}" />
-    <polyline fill="none" stroke="#38bdf8" stroke-width="2.4" points="${mapPts('net')}" />
+    <line x1="${ox}" y1="${oy}" x2="${ox+W}" y2="${oy}" stroke="#162238" stroke-width="1" />
+    <line x1="${ox}" y1="${oy+H/2}" x2="${ox+W}" y2="${oy+H/2}" stroke="#162238" stroke-width="1" />
+    <line x1="${ox}" y1="${oy+H}" x2="${ox+W}" y2="${oy+H}" stroke="#1e2d47" stroke-width="1" />
+    <text x="${ox-8}" y="${oy+4}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${usd(hi)}</text>
+    <text x="${ox-8}" y="${oy+H/2+4}" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${usd((hi+lo)/2)}</text>
+    <text x="${ox-8}" y="${oy+H}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${usd(lo)}</text>
+    <text x="${ox}" y="264" fill="#94a3b8" font-family="monospace" font-size="10.5">${t0}</text>
+    <text x="${ox+W/2}" y="264" fill="#64748b" font-family="monospace" font-size="10.5" text-anchor="middle">${tMid}</text>
+    <text x="${ox+W}" y="264" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${t1}</text>
+    ${STATE.seriesVisible.spy ? `<polyline fill="none" stroke="#c084fc" stroke-opacity="0.78" stroke-width="1.7" points="${poly('spy')}" />` : ""}
+    ${STATE.seriesVisible.gross ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 3" points="${poly('gross')}" />` : ""}
+    ${STATE.seriesVisible.net ? `<polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${poly('net')}" />` : ""}
+    ${hoverMarkup}
   `;
 }
 
-async function selectTrial(trialId) {
-  const res = await fetch('/api/trials/' + trialId);
-  const data = await res.json();
-  STATE.selectedTrial = data;
-  document.getElementById('chart-title').textContent =
-    `Trial #${data.trial.trial_id} · ${data.trial.strategy_id} (${data.trial.timeframe}) — Net vs. Gross Equity`;
-  renderEquitySvg(data.trial.equity_curve || []);
-
-  const audit = data.trial.latest_audit;
-  const tbody = document.getElementById('audit-tbody');
-  if (audit) {
-    document.getElementById('audit-summary').textContent = audit.summary;
-    tbody.innerHTML = audit.checks.map(c => `
-      <tr>
-        <td><strong>${c.name}</strong></td>
-        <td><span class="pill ${c.passed ? 'safe' : 'bad'}">${c.passed ? 'PASS' : 'VETO'}</span></td>
-        <td class="num">${c.metric_value}</td>
-        <td class="num">${c.threshold}</td>
-        <td>${c.detail}</td>
-      </tr>
-    `).join('');
-  } else {
-    tbody.innerHTML = '';
+function drawDrawdownChart() {
+  const svg = document.getElementById("dd-svg");
+  const readout = document.getElementById("dd-readout");
+  const slice = getVisibleSlice();
+  if (slice.length < 2) {
+    svg.innerHTML = "";
+    readout.style.display = "none";
+    return;
   }
 
-  document.getElementById('edu-header').textContent =
-    `Quant Educator — Live Math Walkthrough for Trial #${data.trial.trial_id} (${data.trial.strategy_id})`;
-  document.getElementById('edu-cards').innerHTML = (data.explanations || []).map(e => `
-    <div class="edu-card">
-      <h4>${e.metric} <span class="pill" style="float:right">${e.rfc}</span></h4>
-      <div><strong>Plain Meaning:</strong> ${e.plain_meaning}</div>
-      <pre>${e.worked_math}</pre>
-      <div class="sub"><strong>Discretionary (+10% Baseline) Bridge:</strong> ${e.discretionary_bridge}</div>
-    </div>
-  `).join('');
+  const ox = 80, oy = 16, W = 544, H = 178;
+  const dds = slice.map(p => Number(p.dd || 0));
+  const worst = Math.min(...dds, -0.13);
+  const lo = worst * 1.05;
+  const hi = 0.002;
+  const span = Math.max(hi - lo, 0.01);
+
+  const xOf = i => ox + (i / (slice.length - 1)) * W;
+  const yOf = v => oy + H - ((v - lo) / span) * H;
+  const yZero = yOf(0);
+  const yLimit = yOf(-0.12);
+
+  const linePts = dds.map((d, i) => `${xOf(i).toFixed(1)},${yOf(d).toFixed(1)}`).join(" ");
+  const areaPts = `${xOf(0).toFixed(1)},${yZero.toFixed(1)} ${linePts} ${xOf(slice.length - 1).toFixed(1)},${yZero.toFixed(1)}`;
+
+  const t0 = (slice[0].t || "").slice(0, 10);
+  const t1 = (slice[slice.length - 1].t || "").slice(0, 10);
+  document.getElementById("dd-worst-label").textContent =
+    `Worst DD in view: ${(Math.min(...dds) * 100).toFixed(2)}% (Limit: -12.00%)`;
+
+  let hoverMarkup = "";
+  if (STATE.hoverIdx != null && STATE.hoverIdx >= 0 && STATE.hoverIdx < slice.length) {
+    const p = slice[STATE.hoverIdx];
+    const d = Number(p.dd || 0);
+    const hx = xOf(STATE.hoverIdx);
+    const hy = yOf(d);
+    hoverMarkup = `
+      <line x1="${hx.toFixed(1)}" y1="${oy}" x2="${hx.toFixed(1)}" y2="${oy+H}" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3" />
+      <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4.5" fill="#fb7185" stroke="#030509" stroke-width="1.5" />
+    `;
+    const headroom = ((-0.12 - d) * 100);
+    readout.innerHTML = `
+      <strong>${(p.t || "").slice(0, 10)}</strong> · <span style="color:#fb7185">Drawdown: ${(d*100).toFixed(2)}%</span>
+      · <span style="color:#fbbf24">${headroom <= 0 ? Math.abs(headroom).toFixed(2) + '% before -12% halt' : 'BREACHED -12% HALT'}</span>
+    `;
+    readout.style.display = "block";
+  } else {
+    readout.style.display = "none";
+  }
+
+  svg.innerHTML = `
+    <line x1="${ox}" y1="${yZero.toFixed(1)}" x2="${ox+W}" y2="${yZero.toFixed(1)}" stroke="#1e2d47" stroke-width="1" />
+    <line x1="${ox}" y1="${yLimit.toFixed(1)}" x2="${ox+W}" y2="${yLimit.toFixed(1)}" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="5 4" />
+    <text x="${ox-8}" y="${yZero+4}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">0.0%</text>
+    <text x="${ox-8}" y="${yLimit+4}" fill="#fbbf24" font-family="monospace" font-size="10.5" text-anchor="end">-12.0%</text>
+    <text x="${ox-8}" y="${oy+H}" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${(lo*100).toFixed(1)}%</text>
+    <text x="${ox}" y="214" fill="#94a3b8" font-family="monospace" font-size="10.5">${t0}</text>
+    <text x="${ox+W}" y="214" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${t1}</text>
+    <polygon points="${areaPts}" fill="rgba(251, 113, 133, 0.17)" />
+    <polyline fill="none" stroke="#fb7185" stroke-width="2.1" points="${linePts}" />
+    ${hoverMarkup}
+  `;
 }
 
-async function refreshAll() {
-  const res = await fetch('/api/overview');
+function attachChartInteractions(stageId) {
+  const stage = document.getElementById(stageId);
+  const oxRatio = 80 / 640;
+  const wRatio = 544 / 640;
+
+  function ratioFromEvent(e) {
+    const rect = stage.getBoundingClientRect();
+    const rel = (e.clientX - rect.left) / Math.max(rect.width, 1);
+    return Math.min(1, Math.max(0, (rel - oxRatio) / wRatio));
+  }
+
+  stage.addEventListener("mousemove", e => {
+    const sliceLen = STATE.zoomEnd - STATE.zoomStart + 1;
+    if (sliceLen < 2) return;
+    if (STATE.isDragging) {
+      const rect = stage.getBoundingClientRect();
+      const dxPx = e.clientX - STATE.dragStartX;
+      const ptsShift = Math.round((-dxPx / Math.max(rect.width * wRatio, 1)) * sliceLen);
+      const span = STATE.dragStartWindow[1] - STATE.dragStartWindow[0];
+      let s = STATE.dragStartWindow[0] + ptsShift;
+      let end = s + span;
+      if (s < 0) { end -= s; s = 0; }
+      if (end > STATE.curve.length - 1) { s -= (end - (STATE.curve.length - 1)); end = STATE.curve.length - 1; }
+      STATE.zoomStart = Math.max(0, s);
+      STATE.zoomEnd = Math.min(STATE.curve.length - 1, end);
+      drawCharts();
+      return;
+    }
+    const r = ratioFromEvent(e);
+    STATE.hoverIdx = Math.round(r * (sliceLen - 1));
+    drawCharts();
+  });
+
+  stage.addEventListener("mouseleave", () => {
+    if (!STATE.isDragging) {
+      STATE.hoverIdx = null;
+      drawCharts();
+    }
+  });
+
+  stage.addEventListener("mousedown", e => {
+    STATE.isDragging = true;
+    STATE.dragStartX = e.clientX;
+    STATE.dragStartWindow = [STATE.zoomStart, STATE.zoomEnd];
+  });
+
+  stage.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = ratioFromEvent(e);
+    zoomChart(e.deltaY < 0 ? 0.80 : 1.25, r);
+  }, { passive: false });
+}
+
+window.addEventListener("mouseup", () => { STATE.isDragging = false; });
+attachChartInteractions("equity-stage");
+attachChartInteractions("dd-stage");
+
+/* =========================================================================
+   4. DATA BINDING, TRIAL SELECTION & GLOSSARY RENDERER
+   ========================================================================= */
+function renderKpiStrip() {
+  const ov = STATE.overview;
+  if (!ov) return;
+  const t = STATE.selectedTrialData ? STATE.selectedTrialData.trial : (ov.trials[0] || null);
+  const latestNav = ov.nav && ov.nav.length ? ov.nav[ov.nav.length - 1] : null;
+  const totalShortfall = (ov.fills || []).reduce((acc, f) => acc + Number(f.shortfall_usd || 0), 0);
+
+  document.getElementById("active-trial-banner").innerHTML = t
+    ? `Active Inspection: <strong>Trial #${t.trial_id} · <code>${t.strategy_id}</code></strong> (<code>${t.timeframe}</code>, <span class="term" data-term="data_source">${t.data_source}</span>) out of <span class="term" data-term="trials_n">N = ${ov.trial_count}</span> logged trials`
+    : `No research trials recorded yet`;
+
+  document.getElementById("kpi-strip").innerHTML = `
+    <div class="card">
+      <div class="card-subtitle"><span class="term" data-term="sharpe">Walk-Forward Sharpe</span> (Trial ${t ? '#' + t.trial_id : '—'})</div>
+      <div class="kpi">${t ? t.sharpe_annual.toFixed(2) : "—"}</div>
+      <div class="kpi-meta">
+        <span><span class="term" data-term="t_stat">t-Stat</span>: <strong>${t ? t.sharpe_t_stat.toFixed(2) : "—"}</strong></span>
+        <span><span class="term" data-term="sr0">Luck SR0</span>: ${t ? t.expected_max_sr.toFixed(2) : "—"}</span>
+        <span><span class="term" data-term="deflated_sharpe">DSR</span>: ${t ? pct(t.deflated_sharpe) : "—"}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-subtitle"><span class="term" data-term="ff_alpha">Fama-French Net Alpha</span></div>
+      <div class="kpi">${t ? spct(t.alpha_annual) : "—"}</div>
+      <div class="kpi-meta">
+        <span><span class="term" data-term="cagr">CAGR</span>: <strong>${t ? spct(t.cagr) : "—"}</strong></span>
+        <span><span class="term" data-term="beta_mkt">Beta MKT</span>: ${t ? t.beta_mkt.toFixed(2) : "—"}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-subtitle">Selected Trial Tail Risk &amp; <span class="term" data-term="max_drawdown">MaxDD</span></div>
+      <div class="kpi">${t ? pct(t.max_drawdown) : "—"}</div>
+      <div class="kpi-meta">
+        <span><span class="term" data-term="es_95">ES_95</span>: <strong>${t ? usd(t.es_95_usd) : "—"}</strong>/day</span>
+        <span><span class="term" data-term="shortfall">Shortfall</span>: ${t ? usd(t.total_shortfall_usd) : "—"}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-subtitle"><span class="term" data-term="gate_3">Gate 3 Auto-Soak</span> Equity</div>
+      <div class="kpi">${latestNav ? usd(latestNav.equity) : "$100,000.00"}</div>
+      <div class="kpi-meta">
+        <span>Fills: <strong>${ov.fills.length}</strong></span>
+        <span>Soak <span class="term" data-term="shortfall">Shortfall</span>: ${usd(totalShortfall)}</span>
+      </div>
+    </div>
+  `;
+}
+
+async function selectTrial(trialId, preserveZoom = false) {
+  const prevId = STATE.selectedTrialId;
+  const res = await fetch("/api/trials/" + trialId);
+  if (!res.ok) return;
+  const data = await res.json();
+  STATE.selectedTrialId = Number(trialId);
+  STATE.selectedTrialData = data;
+  STATE.curve = data.trial.equity_curve || [];
+
+  if (!preserveZoom || prevId !== STATE.selectedTrialId || STATE.zoomEnd >= STATE.curve.length) {
+    STATE.zoomStart = 0;
+    STATE.zoomEnd = Math.max(0, STATE.curve.length - 1);
+    STATE.hoverIdx = null;
+  }
+
+  document.querySelectorAll("#trials-tbody tr").forEach(tr => {
+    tr.classList.toggle("selected-row", Number(tr.dataset.tid) === STATE.selectedTrialId);
+  });
+
+  document.getElementById("chart-title").innerHTML =
+    `Trial #${data.trial.trial_id} · <code>${data.trial.strategy_id}</code> (${data.trial.timeframe}, <span class="term" data-term="data_source">${data.trial.data_source}</span>) — Equity &amp; Friction`;
+
+  renderKpiStrip();
+  drawCharts();
+
+  const audit = data.trial.latest_audit;
+  document.getElementById("audit-card-title").textContent =
+    `Risk Sentinel — Gate 2 Audit for Trial #${data.trial.trial_id}`;
+  const tbody = document.getElementById("audit-tbody");
+  if (audit) {
+    document.getElementById("audit-summary").innerHTML = enrichTextWithTooltips(audit.summary);
+    tbody.innerHTML = audit.checks.map(c => `
+      <tr>
+        <td><strong>${enrichTextWithTooltips(c.name)}</strong></td>
+        <td><span class="pill term ${c.passed ? 'safe' : 'bad'}" data-term="audit_verdict">${c.passed ? 'PASS' : 'VETO'}</span></td>
+        <td class="num">${c.metric_value}</td>
+        <td class="num">${c.threshold}</td>
+        <td>${enrichTextWithTooltips(c.detail)}</td>
+      </tr>
+    `).join("");
+  } else {
+    tbody.innerHTML = "";
+  }
+
+  document.getElementById("edu-header").textContent =
+    `Quant Educator — Worked Arithmetic for Trial #${data.trial.trial_id} (${data.trial.strategy_id})`;
+  document.getElementById("edu-cards").innerHTML = (data.explanations || []).map(e => `
+    <div class="edu-card">
+      <h4><span>${enrichTextWithTooltips(e.metric)}</span><span class="pill">${e.rfc}</span></h4>
+      <div><strong>Plain Meaning:</strong> ${enrichTextWithTooltips(e.plain_meaning)}</div>
+      <pre>${e.worked_math}</pre>
+      <div class="card-subtitle"><strong>Long-Term Investor (+10% Baseline) Bridge:</strong> ${enrichTextWithTooltips(e.discretionary_bridge)}</div>
+    </div>
+  `).join("");
+}
+
+function renderGlossary() {
+  const q = (document.getElementById("glossary-filter").value || "").trim().toLowerCase();
+  const entries = Object.entries(GLOSSARY).filter(([k, v]) =>
+    !q || v.title.toLowerCase().includes(q) || v.body.toLowerCase().includes(q) || k.includes(q)
+  );
+  document.getElementById("glossary-grid").innerHTML = entries.map(([_, v]) => `
+    <div class="glossary-card">
+      <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+        <strong>${v.title}</strong>
+        <span class="pill" style="font-size:10.5px; padding:2px 8px;">${v.rfc}</span>
+      </div>
+      <div style="font-size:13px; color:var(--text-sec); margin-bottom:8px;">${v.body}</div>
+      <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted);">${v.guide}</div>
+    </div>
+  `).join("");
+}
+
+async function refreshAll(isBackgroundPoll = false) {
+  const res = await fetch("/api/overview");
+  if (!res.ok) return;
   const ov = await res.json();
   STATE.overview = ov;
 
-  console.log(ov);
-  document.getElementById('fund-name').textContent = ov.fund_name;
-  document.getElementById('mode-pill').textContent = 'EXECUTION: ' + ov.execution_mode;
-  const alp = document.getElementById('alpaca-pill');
-  alp.textContent = ov.alpaca_paper_configured ? 'ALPACA PAPER: READY' : 'ALPACA: OFFLINE FIXTURE';
-  alp.className = 'pill ' + (ov.alpaca_paper_configured ? 'safe' : 'warn');
-  document.getElementById('trials-pill').textContent = 'TRIALS N = ' + ov.trial_count;
+  document.getElementById("fund-name").textContent = ov.fund_name;
+  document.getElementById("mode-pill").textContent = "EXECUTION: " + ov.execution_mode;
+  const alp = document.getElementById("alpaca-pill");
+  alp.textContent = ov.alpaca_paper_configured ? "ALPACA PAPER: READY" : "ALPACA: OFFLINE FIXTURE";
+  alp.className = "pill term " + (ov.alpaca_paper_configured ? "safe" : "warn");
+  document.getElementById("trials-pill").textContent = "TRIALS N = " + ov.trial_count;
 
-  const latest = ov.trials[0];
-  document.getElementById('kpi-strip').innerHTML = `
-    <div class="card"><h3>Total Logged Trials (N)</h3><div class="kpi">${ov.trial_count}</div><div class="sub">Immutable SQLite trial ledger</div></div>
-    <div class="card"><h3>Latest Walk-Forward Sharpe</h3><div class="kpi">${latest ? latest.sharpe_annual.toFixed(2) : '—'}</div><div class="sub">${latest ? 't-stat = ' + latest.sharpe_t_stat.toFixed(2) + ' vs SR0 = ' + latest.expected_max_sr.toFixed(2) : 'Run a backtest'}</div></div>
-    <div class="card"><h3>Fama-French Net Alpha</h3><div class="kpi">${latest ? pct(latest.alpha_annual) : '—'}</div><div class="sub">${latest ? 'Market Beta = ' + latest.beta_mkt.toFixed(2) : 'vs MKT / SMB / HML'}</div></div>
-    <div class="card"><h3>Gate 3 Paper-Soak Equity</h3><div class="kpi">${ov.nav.length ? usd(ov.nav[ov.nav.length-1].equity) : '$100,000.00'}</div><div class="sub">${ov.fills.length} simulated/paper fills logged</div></div>
-  `;
+  if (ov.auto_tick && ov.auto_tick.enabled) {
+    STATE.nextTickCountdown = ov.auto_tick.next_tick_in_seconds;
+    updateAutoTickBadge();
+  } else {
+    document.getElementById("autotick-label").textContent = "AUTO-SOAK: PAUSED";
+  }
 
-  const gatesOrder = ['GATE_0_RFC','GATE_1_BACKTEST','GATE_2_RISK_APPROVED','GATE_3_SIM_SOAK','GATE_4_LIVE'];
-  document.getElementById('gate-cards').innerHTML = ov.strategies.map(s => `
-    <div style="padding:10px 0; border-bottom:1px solid var(--border);">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+  const gateTermMap = {
+    GATE_0_RFC: "gate_0",
+    GATE_1_BACKTEST: "gate_1",
+    GATE_2_RISK_APPROVED: "gate_2",
+    GATE_3_SIM_SOAK: "gate_3",
+    GATE_4_LIVE: "gate_4"
+  };
+  const gatesOrder = Object.keys(gateTermMap);
+
+  document.getElementById("gate-cards").innerHTML = ov.strategies.map(s => `
+    <div class="strategy-item">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <strong>${s.name} (<code>${s.strategy_id}</code>)</strong>
         <span class="pill">${s.rfc_id}</span>
       </div>
-      <div class="sub">${s.description}</div>
+      <div class="card-subtitle">${enrichTextWithTooltips(s.description)}</div>
       <div class="gate-bar">
-        ${gatesOrder.map(g => `<span class="gate-step ${s.current_gate === g ? 'current' : ''}">${g.replace('GATE_','G')}</span>`).join('')}
+        ${gatesOrder.map(g => `<span class="gate-step term ${s.current_gate === g ? 'current' : ''}" data-term="${gateTermMap[g]}">${g.replace('GATE_','G')}</span>`).join("")}
       </div>
     </div>
-  `).join('');
+  `).join("");
 
-  document.getElementById('trials-tbody').innerHTML = ov.trials.map(t => `
-    <tr class="clickable" onclick="selectTrial(${t.trial_id})">
+  document.getElementById("trials-tbody").innerHTML = ov.trials.map(t => `
+    <tr class="clickable ${Number(t.trial_id) === Number(STATE.selectedTrialId) ? 'selected-row' : ''}" data-tid="${t.trial_id}" onclick="selectTrial(${t.trial_id})">
       <td class="num">#${t.trial_id}</td>
       <td><code>${t.strategy_id}</code></td>
       <td class="num">${t.timeframe}</td>
-      <td>${t.data_source}</td>
-      <td class="num">${pct(t.cagr)}</td>
+      <td><span class="term" data-term="data_source">${t.data_source}</span></td>
+      <td class="num">${spct(t.cagr)}</td>
       <td class="num">${t.sharpe_annual.toFixed(2)}</td>
       <td class="num">${t.sharpe_t_stat.toFixed(2)}</td>
       <td class="num">${t.expected_max_sr.toFixed(2)}</td>
       <td class="num">${pct(t.deflated_sharpe)}</td>
-      <td class="num">${pct(t.alpha_annual)}</td>
+      <td class="num">${spct(t.alpha_annual)}</td>
       <td class="num">${t.beta_mkt.toFixed(2)}</td>
       <td class="num">${pct(t.max_drawdown)}</td>
       <td class="num">${usd(t.total_shortfall_usd)}</td>
-      <td><span class="pill ${t.audit_verdict === 'PASS' ? 'safe' : 'bad'}">${t.audit_verdict || '—'}</span></td>
+      <td><span class="pill term ${t.audit_verdict === 'PASS' ? 'safe' : 'bad'}" data-term="audit_verdict">${t.audit_verdict || "—"}</span></td>
     </tr>
-  `).join('');
+  `).join("");
 
-  document.getElementById('nav-tbody').innerHTML = ov.nav.slice().reverse().slice(0, 15).map(n => `
+  document.getElementById("nav-tbody").innerHTML = ov.nav.slice().reverse().slice(0, 15).map(n => `
     <tr>
       <td class="num">${n.timestamp}</td>
       <td><code>${n.strategy_id}</code></td>
-      <td>${n.mode}</td>
+      <td><span class="term" data-term="paper_live">${n.mode}</span></td>
       <td class="num">${usd(n.equity)}</td>
       <td class="num">${pct(n.gross_exposure)}</td>
       <td class="num">${pct(n.garch_annual_vol)}</td>
       <td class="num">${usd(n.es_95_usd)}</td>
     </tr>
-  `).join('');
+  `).join("");
 
-  document.getElementById('fills-tbody').innerHTML = ov.fills.slice(0, 20).map(f => `
+  document.getElementById("fills-tbody").innerHTML = ov.fills.slice(0, 20).map(f => `
     <tr>
       <td class="num">${f.timestamp}</td>
       <td><strong>${f.symbol}</strong></td>
@@ -391,30 +1771,52 @@ async function refreshAll() {
       <td class="num">${f.impact_bps.toFixed(1)} bps</td>
       <td class="num">${usd(f.shortfall_usd)}</td>
     </tr>
-  `).join('');
+  `).join("");
 
-  document.getElementById('souls-tbody').innerHTML = ov.souls.map(s => `
+  document.getElementById("souls-tbody").innerHTML = ov.souls.map(s => `
     <tr>
-      <td><strong><code>${s.seat}</code></strong><br/><span class="sub">${s.title}</span></td>
+      <td><strong><code>${s.seat}</code></strong><br/><span class="card-subtitle">${s.title}</span></td>
       <td><span class="pill">${s.model}</span></td>
       <td class="num">${s.effort}</td>
-      <td>${s.summary}</td>
+      <td>${enrichTextWithTooltips(s.summary)}</td>
     </tr>
-  `).join('');
+  `).join("");
 
-  if (latest) {
-    await selectTrial(latest.trial_id);
+  if (!isBackgroundPoll) {
+    renderGlossary();
+    if (STATE.selectedTrialId == null && ov.trials.length) {
+      // Default to first trial that actually traded if available, otherwise newest trial
+      const activeTrial = ov.trials.find(t => t.n_trades > 0 && t.data_source.startsWith("alpaca")) || ov.trials[0];
+      await selectTrial(activeTrial.trial_id, false);
+    } else {
+      renderKpiStrip();
+    }
   } else {
-    renderEquitySvg([]);
+    renderKpiStrip();
   }
 }
 
-async function runQuickCycle() {
-  await fetch('/api/run-demo-cycle', { method: 'POST' });
-  await refreshAll();
+function updateAutoTickBadge() {
+  const ov = STATE.overview;
+  if (!ov || !ov.auto_tick || !ov.auto_tick.enabled) return;
+  const s = STATE.nextTickCountdown != null ? STATE.nextTickCountdown : ov.auto_tick.interval_seconds;
+  document.getElementById("autotick-label").textContent =
+    `AUTO-SOAK (${ov.auto_tick.interval_seconds}s) · Next in ${Math.max(0, s)}s`;
 }
 
-refreshAll();
+// 1-second local countdown + silent background telemetry sync every 15s
+setInterval(() => {
+  if (STATE.nextTickCountdown != null && STATE.nextTickCountdown > 0) {
+    STATE.nextTickCountdown -= 1;
+    updateAutoTickBadge();
+  }
+}, 1000);
+
+setInterval(() => {
+  refreshAll(true);
+}, 15000);
+
+refreshAll(false);
 </script>
 </body>
 </html>
