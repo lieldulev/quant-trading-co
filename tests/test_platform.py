@@ -344,6 +344,8 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert ov["auto_tick"]["enabled"] is True
             assert ov["auto_tick"]["interval_seconds"] == 30
             assert "settings" in ov and "presets" in ov["settings"]
+            sched = ov["settings"]["orchestrator_schedule"]
+            assert sched["next_run_at"].endswith("Z") and sched["next_run_in_seconds"] >= 0
             assert {"antigravity_cli", "claude_code_cli", "gemini_api", "claude_api", "openai_api"}.issubset(
                 set(ov["settings"]["providers"].keys())
             )
@@ -399,6 +401,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "3. Quant Academy" in html
             assert "4. Automation &amp; AI Setup" in html
             assert "cfg-master-enabled" in html and "agent-routing-tbody" in html
+            assert "cfg-ai-next-run" in html and "Timestamp (Local)" in html
             assert "fund-desk-decisions" in html
             assert "chat-avatar" in html and "chat-bubble" in html
             assert "Run Walk-Forward" not in html

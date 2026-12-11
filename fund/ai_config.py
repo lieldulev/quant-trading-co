@@ -12,6 +12,7 @@ Implements MF-RFC-0203 v1.4:
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ import subprocess
 from typing import Any, Dict, List, Optional
 import urllib.error
 import urllib.request
+from zoneinfo import ZoneInfo
 
 from .adapters.alpaca import _load_dotenv_if_present
 
@@ -192,6 +194,78 @@ def mask_secret(value: str) -> str:
     if len(raw) <= 6:
         return "••••••"
     return f"••••{raw[-4:]}"
+
+
+def _us_eastern_tz(ref_utc: datetime):
+    """Return America/New_York tzinfo with zero-dep US DST fallback on Windows."""
+    try:
+        return ZoneInfo("America/New_York")
+    except Exception:
+        # US DST: 2nd Sunday of March 02:00 EST (07:00 UTC) -> 1st Sunday of Nov 02:00 EDT (06:00 UTC)
+        y = ref_utc.year
+        mar1 = datetime(y, 3, 1, tzinfo=timezone.utc)
+        dst_start = mar1 + timedelta(days=((6 - mar1.weekday()) % 7) + 7, hours=7)
+        nov1 = datetime(y, 11, 1, tzinfo=timezone.utc)
+        dst_end = nov1 + timedelta(days=(6 - nov1.weekday()) % 7, hours=6)
+        is_dst = dst_start <= ref_utc < dst_end
+        return timezone(timedelta(hours=-4 if is_dst else -5))
+
+
+def compute_next_orchestrator_run(
+    automation: Dict[str, Any],
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Compute the next scheduled Plane 2 AI Desk Orchestrator run in US Eastern post-close time.
+
+    - `daily`: Mon–Fri at 16:15 America/New_York (15m after the 16:00 ET US equity close).
+    - `weekly`: Fridays at 16:30 America/New_York (end-of-week R&D sprint + weekly retro).
+    - `manual`: On-demand only (no automatic scheduled slot).
+    """
+    cadence = str(automation.get("ai_rd_cadence", "weekly")).strip().lower()
+    master_on = bool(automation.get("master_enabled", True))
+    ai_on = bool(automation.get("ai_orchestrator_enabled", False))
+    armed = master_on and ai_on and cadence in ("daily", "weekly")
+
+    if cadence == "manual":
+        return {
+            "armed": False,
+            "cadence": "manual",
+            "schedule_label": "Manual Only (On-Demand)",
+            "next_run_at": "",
+            "next_run_in_seconds": None,
+        }
+
+    now = (now_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    et_tz = _us_eastern_tz(now)
+    now_et = now.astimezone(et_tz)
+
+    if cadence == "daily":
+        target_hour, target_minute = 16, 15
+        schedule_label = "Mon–Fri 16:15 ET (15m Post-Close)"
+        cand = now_et.replace(hour=target_hour, minute=target_minute, second=0, microsecond=0)
+        if cand <= now_et:
+            cand += timedelta(days=1)
+        while cand.weekday() >= 5:  # Skip Saturday (5) & Sunday (6)
+            cand += timedelta(days=1)
+    else:
+        target_hour, target_minute = 16, 30
+        schedule_label = "Fridays 16:30 ET (Weekly Post-Close)"
+        days_ahead = (4 - now_et.weekday()) % 7  # Friday == 4
+        cand = (now_et + timedelta(days=days_ahead)).replace(
+            hour=target_hour, minute=target_minute, second=0, microsecond=0
+        )
+        if cand <= now_et:
+            cand += timedelta(days=7)
+
+    cand_utc = cand.astimezone(timezone.utc)
+    delta_s = max(0, int((cand_utc - now).total_seconds()))
+    return {
+        "armed": armed,
+        "cadence": cadence,
+        "schedule_label": schedule_label,
+        "next_run_at": cand_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "next_run_in_seconds": delta_s,
+    }
 
 
 def update_dotenv_keys(dotenv_path: Path, updates: Dict[str, Optional[str]]) -> None:
@@ -384,6 +458,7 @@ class DeskSettingsStore:
 
         return {
             "automation": settings["automation"],
+            "orchestrator_schedule": compute_next_orchestrator_run(settings["automation"]),
             "providers": providers_out,
             "agents": settings["agents"],
             "presets": AGENT_PRESETS,

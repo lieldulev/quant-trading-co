@@ -1289,7 +1289,7 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
           <table>
             <thead>
               <tr>
-                <th>Timestamp (UTC)</th>
+                <th id="nav-ts-header">Timestamp (Local)</th>
                 <th>Strategy</th>
                 <th><span class="term" data-term="paper_live">Mode</span></th>
                 <th>Equity</th>
@@ -1480,16 +1480,20 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
           <div class="field-row">
             <div class="field-group">
               <label for="cfg-ai-cadence">R&amp;D Sprint Cadence</label>
-              <select id="cfg-ai-cadence" class="ui-select" onchange="markSettingsDirty()">
-                <option value="weekly">Weekly (Recommended)</option>
-                <option value="daily">Daily Post-Close</option>
-                <option value="manual">Manual Only</option>
+              <select id="cfg-ai-cadence" class="ui-select" onchange="onAutomationControlChange()">
+                <option value="weekly">Weekly · Fridays 16:30 ET (Recommended)</option>
+                <option value="daily">Daily Post-Close · Mon–Fri 16:15 ET</option>
+                <option value="manual">Manual Only (On-Demand)</option>
               </select>
             </div>
             <div class="field-group">
               <label for="cfg-max-trials"><span class="term" data-term="trials_n">Max Trials / Sprint</span></label>
               <input type="number" id="cfg-max-trials" class="ui-input mono" min="1" max="10" value="3" oninput="markSettingsDirty()" />
             </div>
+          </div>
+          <div class="field-group">
+            <label>Next Scheduled Run (Local Time)</label>
+            <div id="cfg-ai-next-run" class="pill warn" style="justify-content:center; padding:8px 12px;">CHECKING...</div>
           </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text-sec); cursor:pointer;">
             <input type="checkbox" id="cfg-weekly-retro" onchange="markSettingsDirty()" />
@@ -2066,6 +2070,7 @@ const STATE = {
   dragStartX: 0,
   dragStartWindow: [0, 0],
   nextTickCountdown: null,
+  nextAiRunCountdown: null,
   logAgentFilter: "all",
   logChronological: true,
   settings: null,
@@ -2077,6 +2082,73 @@ function pct(v) { return (Number(v) * 100).toFixed(2) + "%"; }
 function spct(v) { const n = Number(v) * 100; return (n >= 0 ? "+" : "") + n.toFixed(2) + "%"; }
 function usd(v) {
   return "$" + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function parseIsoDate(isoTs) {
+  const raw = String(isoTs || "").trim();
+  if (!raw) return null;
+  const dt = new Date(raw);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+function getBrowserTzShort() {
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(new Date());
+    const tz = parts.find(p => p.type === "timeZoneName");
+    return tz ? tz.value : "Local";
+  } catch (_) {
+    return "Local";
+  }
+}
+
+function formatLocalDateKey(isoTs) {
+  const dt = parseIsoDate(isoTs);
+  if (!dt) return String(isoTs || "").slice(0, 10);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatLocalDay(isoTs) {
+  const dt = parseIsoDate(isoTs);
+  if (!dt) return String(isoTs || "Session");
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(dt);
+}
+
+function formatLocalTime(isoTs) {
+  const dt = parseIsoDate(isoTs);
+  if (!dt) return String(isoTs || "");
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short"
+  }).format(dt);
+}
+
+function formatLocalDateTime(isoTs) {
+  const dt = parseIsoDate(isoTs);
+  if (!dt) return String(isoTs || "");
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short"
+  }).format(dt);
+}
+
+function formatCountdownHm(totalSeconds) {
+  if (totalSeconds == null || Number.isNaN(Number(totalSeconds))) return "";
+  const s = Math.max(0, Math.floor(Number(totalSeconds)));
+  const days = Math.floor(s / 86400);
+  const hrs = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  if (days > 0) return `${days}d ${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m`;
+  return "<1m";
 }
 
 function switchTab(name, btn) {
@@ -2216,9 +2288,9 @@ function drawEquityChart() {
     .filter(Boolean)
     .join(" ");
 
-  const t0 = (slice[0].t || "").slice(0, 10);
-  const tMid = (slice[Math.floor(slice.length / 2)].t || "").slice(0, 10);
-  const t1 = (slice[slice.length - 1].t || "").slice(0, 10);
+  const t0 = formatLocalDateKey(slice[0].t);
+  const tMid = formatLocalDateKey(slice[Math.floor(slice.length / 2)].t);
+  const t1 = formatLocalDateKey(slice[slice.length - 1].t);
 
   const isZoomed = STATE.zoomStart > 0 || STATE.zoomEnd < STATE.curve.length - 1;
   document.getElementById("zoom-range-label").textContent =
@@ -2242,7 +2314,7 @@ function drawEquityChart() {
     const netPct = spct((p.net / 100000) - 1);
     const spyLine = p.spy != null ? ` · <span style="color:#c084fc">SPY: ${usd(p.spy)} (${spct((p.spy/100000)-1)})</span>` : "";
     readout.innerHTML = `
-      <div><strong>${(p.t || "").slice(0, 10)}</strong> · <span style="color:#38bdf8">Net: ${usd(p.net)} (${netPct})</span></div>
+      <div><strong>${formatLocalDateKey(p.t)}</strong> · <span style="color:#38bdf8">Net: ${usd(p.net)} (${netPct})</span></div>
       <div style="color:#cbd5e1">Gross: ${usd(p.gross)} · Friction Drag: ${usd(p.friction_usd || (p.gross - p.net))}${spyLine}</div>
     `;
     readout.style.display = "block";
@@ -2292,8 +2364,8 @@ function drawDrawdownChart() {
   const linePts = dds.map((d, i) => `${xOf(i).toFixed(1)},${yOf(d).toFixed(1)}`).join(" ");
   const areaPts = `${xOf(0).toFixed(1)},${yZero.toFixed(1)} ${linePts} ${xOf(slice.length - 1).toFixed(1)},${yZero.toFixed(1)}`;
 
-  const t0 = (slice[0].t || "").slice(0, 10);
-  const t1 = (slice[slice.length - 1].t || "").slice(0, 10);
+  const t0 = formatLocalDateKey(slice[0].t);
+  const t1 = formatLocalDateKey(slice[slice.length - 1].t);
   document.getElementById("dd-worst-label").textContent =
     `Worst DD in view: ${(Math.min(...dds) * 100).toFixed(2)}% (Limit: -12.00%)`;
 
@@ -2309,7 +2381,7 @@ function drawDrawdownChart() {
     `;
     const headroom = ((-0.12 - d) * 100);
     readout.innerHTML = `
-      <strong>${(p.t || "").slice(0, 10)}</strong> · <span style="color:#fb7185">Drawdown: ${(d*100).toFixed(2)}%</span>
+      <strong>${formatLocalDateKey(p.t)}</strong> · <span style="color:#fb7185">Drawdown: ${(d*100).toFixed(2)}%</span>
       · <span style="color:#fbbf24">${headroom <= 0 ? Math.abs(headroom).toFixed(2) + '% before -12% halt' : 'BREACHED -12% HALT'}</span>
     `;
     readout.style.display = "block";
@@ -2590,20 +2662,11 @@ const SEAT_META = {
 };
 
 function formatChatDay(isoTs) {
-  const raw = String(isoTs || "");
-  const dPart = raw.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dPart)) return raw || "Session";
-  const [y, m, d] = dPart.split("-").map(Number);
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return `${months[(m - 1) % 12]} ${d}, ${y}`;
+  return formatLocalDay(isoTs);
 }
 
 function formatChatTime(isoTs) {
-  const raw = String(isoTs || "");
-  if (raw.length >= 19 && raw.includes("T")) {
-    return raw.slice(11, 19) + " UTC";
-  }
-  return raw;
+  return formatLocalTime(isoTs);
 }
 
 function setLogAgentFilter(seat) {
@@ -2706,8 +2769,8 @@ function renderDecisionLog() {
 
   for (let i = 0; i < filtered.length; i++) {
     const d = filtered[i];
-    const dayKey = String(d.timestamp || "").slice(0, 10);
-    const nextDayKey = i + 1 < filtered.length ? String(filtered[i + 1].timestamp || "").slice(0, 10) : null;
+    const dayKey = formatLocalDateKey(d.timestamp);
+    const nextDayKey = i + 1 < filtered.length ? formatLocalDateKey(filtered[i + 1].timestamp) : null;
     const isLastInDay = nextDayKey !== dayKey;
 
     if (dayKey !== prevDayKey) {
@@ -2844,9 +2907,12 @@ async function refreshAll(isBackgroundPoll = false) {
     </tr>
   `).join("");
 
+  const navTsHdr = document.getElementById("nav-ts-header");
+  if (navTsHdr) navTsHdr.textContent = `Timestamp (${getBrowserTzShort()})`;
+
   document.getElementById("nav-tbody").innerHTML = ov.nav.slice().reverse().slice(0, 15).map(n => `
     <tr>
-      <td class="num">${n.timestamp}</td>
+      <td class="num" title="${n.timestamp}">${formatLocalDateTime(n.timestamp)}</td>
       <td><code>${n.strategy_id}</code></td>
       <td><span class="term" data-term="paper_live">${n.mode}</span></td>
       <td class="num">${usd(n.equity)}</td>
@@ -2858,7 +2924,7 @@ async function refreshAll(isBackgroundPoll = false) {
 
   document.getElementById("fills-tbody").innerHTML = ov.fills.slice(0, 20).map(f => `
     <tr>
-      <td class="num">${f.timestamp}</td>
+      <td class="num" title="${f.timestamp}">${formatLocalDateTime(f.timestamp)}</td>
       <td><strong>${f.symbol}</strong></td>
       <td>${f.side.toUpperCase()}</td>
       <td class="num">${f.qty.toFixed(2)}</td>
@@ -2920,17 +2986,59 @@ function markSettingsDirty() {
   STATE.settingsDirty = true;
 }
 
-function updateRuntimeStatusPill() {
-  const el = document.getElementById("cfg-soak-runtime-status");
-  if (!el || !STATE.overview) return;
-  const at = STATE.overview.auto_tick || {};
-  if (at.enabled) {
+function updateAiNextRunPill() {
+  const el = document.getElementById("cfg-ai-next-run");
+  if (!el) return;
+  const masterEl = document.getElementById("cfg-master-enabled");
+  const aiEl = document.getElementById("cfg-ai-enabled");
+  const cadEl = document.getElementById("cfg-ai-cadence");
+  const masterOn = masterEl ? masterEl.checked : false;
+  const aiOn = aiEl ? aiEl.checked : false;
+  const uiCadence = cadEl ? cadEl.value : "weekly";
+
+  if (uiCadence === "manual") {
+    el.className = "pill";
+    el.textContent = "MANUAL ONLY · Triggered on demand";
+    return;
+  }
+
+  const sched = STATE.settings && STATE.settings.orchestrator_schedule;
+  const matchesSaved = sched && sched.cadence === uiCadence;
+  const countdownS = matchesSaved
+    ? (STATE.nextAiRunCountdown != null ? STATE.nextAiRunCountdown : sched.next_run_in_seconds)
+    : null;
+  const localSlot = (matchesSaved && sched.next_run_at) ? formatLocalDateTime(sched.next_run_at) : "";
+
+  if (!matchesSaved) {
+    const slotText = uiCadence === "daily" ? "Mon–Fri 16:15 ET" : "Fridays 16:30 ET";
+    el.className = "pill info";
+    el.textContent = `Schedule: ${slotText} · Click Save to arm countdown`;
+    return;
+  }
+
+  const hm = formatCountdownHm(countdownS);
+  if (masterOn && aiOn) {
     el.className = "pill safe";
-    el.textContent = `RUNNING · ${at.interval_seconds}s · Ticks: ${at.tick_count || 0}`;
+    el.textContent = `Next run in ${hm} · ${localSlot}`;
   } else {
     el.className = "pill warn";
-    el.textContent = `PAUSED · Ticks: ${at.tick_count || 0}`;
+    el.textContent = `PAUSED · Next slot in ${hm} (${localSlot})`;
   }
+}
+
+function updateRuntimeStatusPill() {
+  const el = document.getElementById("cfg-soak-runtime-status");
+  if (el && STATE.overview) {
+    const at = STATE.overview.auto_tick || {};
+    if (at.enabled) {
+      el.className = "pill safe";
+      el.textContent = `RUNNING · ${at.interval_seconds}s · Ticks: ${at.tick_count || 0}`;
+    } else {
+      el.className = "pill warn";
+      el.textContent = `PAUSED · Ticks: ${at.tick_count || 0}`;
+    }
+  }
+  updateAiNextRunPill();
 }
 
 function onAutomationControlChange() {
@@ -2945,6 +3053,7 @@ function onAutomationControlChange() {
 
   const banner = document.getElementById("master-auto-banner");
   if (banner) banner.classList.toggle("is-paused", !master);
+  updateAiNextRunPill();
 }
 
 function renderSetupTab() {
@@ -2954,6 +3063,8 @@ function renderSetupTab() {
 
   // 1. Automation switches
   const auto = st.automation || {};
+  const sched = st.orchestrator_schedule || {};
+  STATE.nextAiRunCountdown = sched.next_run_in_seconds != null ? Number(sched.next_run_in_seconds) : null;
   document.getElementById("cfg-master-enabled").checked = !!auto.master_enabled;
   document.getElementById("cfg-soak-enabled").checked = !!auto.auto_soak_enabled;
   document.getElementById("cfg-tick-seconds").value = auto.auto_soak_tick_seconds || 60;
@@ -3241,6 +3352,10 @@ setInterval(() => {
   if (STATE.nextTickCountdown != null && STATE.nextTickCountdown > 0) {
     STATE.nextTickCountdown -= 1;
     updateAutoTickBadge();
+  }
+  if (STATE.nextAiRunCountdown != null && STATE.nextAiRunCountdown > 0) {
+    STATE.nextAiRunCountdown -= 1;
+    updateAiNextRunPill();
   }
 }, 1000);
 

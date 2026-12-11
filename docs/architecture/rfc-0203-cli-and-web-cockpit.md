@@ -2,7 +2,7 @@
 Micro-Fund Working Group                Systems Architect & Quant Educator
 Request for Comments: MF-RFC-0203                     Quant Micro-Fund
 Category: Standards Track                                  December 2026
-Status: Active (v1.4 Unified Desk, Slack-Style Fund Log, Automation & AI Setup)
+Status: Active (v1.5 Unified Desk, Slack-Style Fund Log, Automation & AI Setup)
 ```
 
 # CLI Operations and Local Web Cockpit Specification
@@ -86,7 +86,8 @@ The CLI exposes the deterministic lifecycle commands:
 4. **Tab 4 — `Automation & AI Setup`**:
    - **Automation Master & Subsystem Switches**: Live ON/OFF toggles and interval/cadence controls for:
      1. *Deterministic Paper-Soak Auto-Tick Daemon* (live start/pause + `tick_seconds` interval).
-     2. *Autonomous AI Desk Orchestrator* (enable/disable scheduled R&D sprints, cadence `manual` / `daily` / `weekly`, weekly Friday retro toggle, and `max_trials_per_sprint` budget to prevent `TRIALS N` inflation).
+     2. *Autonomous AI Desk Orchestrator* (enable/disable scheduled R&D sprints, cadence `manual` / `daily` [`Mon–Fri 16:15 ET` post-close] / `weekly` [`Fri 16:30 ET` post-close], live `Next run in Xh Ym` countdown in the same box, weekly Friday retro toggle, and `max_trials_per_sprint` budget to prevent `TRIALS N` inflation).
+   - **Browser-Local Timezone Rendering**: All UI timestamps across Tabs 1–4 MUST render in the browser's local timezone and daylight saving offset by default (retaining canonical ISO-8601 UTC in SQLite storage and hover `title` attributes).
    - **Local CLI & Cloud AI Providers**:
      - *Local CLI Runtimes*: Auto-detection, custom binary path override, and live `--version` probe for **Local Antigravity CLI (`agy`)** and **Claude Code CLI (`claude`)**.
      - *Direct Cloud AI APIs*: Secure masked credential management (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) persisted strictly to git-ignored `.env` (never returned in plaintext by HTTP GET, never written to tracked files).
