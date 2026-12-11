@@ -122,12 +122,34 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     background: transparent;
     color: var(--muted);
     border: 1px solid transparent;
-    padding: 9px 18px;
+    padding: 9px 16px;
     border-radius: 8px;
     cursor: pointer;
     font-size: 13.5px;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     transition: all 0.15s ease;
+  }
+  nav button.tab-btn svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  nav button.tab-btn .tab-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--panel-elev);
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+  }
+  nav button.tab-btn.active .tab-badge {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--accent);
   }
   nav button.tab-btn:hover { color: var(--text); background: var(--panel); }
   nav button.tab-btn.active {
@@ -154,10 +176,6 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
     gap: 24px;
-  }
-  @media (max-width: 640px) {
-    .grid-2 { grid-template-columns: 1fr; }
-    main, header, nav { padding-left: 16px; padding-right: 16px; }
   }
 
   .card {
@@ -1068,6 +1086,174 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     font-size: 14px;
     margin: 6px 0;
   }
+
+  /* Phone Layout (375px–680px; >680px desktop layout untouched) */
+  @media (max-width: 680px) {
+    html, body { overflow-x: clip; font-size: 13.5px; }
+    header {
+      position: static;
+      padding: 13px 14px;
+      gap: 10px;
+    }
+    .brand { width: 100%; gap: 7px; }
+    .brand h1 { font-size: 15.5px; width: 100%; }
+    .header-right { width: 100%; justify-content: space-between; gap: 8px; }
+    .pill {
+      font-size: 10.5px;
+      padding: 3.5px 9px;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.35;
+    }
+
+    nav {
+      padding: 8px 12px;
+      gap: 0;
+    }
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+    }
+    nav button.tab-btn {
+      padding: 10px 4px;
+      width: 100%;
+      gap: 4px;
+    }
+    nav button.tab-btn svg {
+      width: 19px;
+      height: 19px;
+    }
+    nav button.tab-btn .tab-label {
+      display: none;
+    }
+    nav button.tab-btn .tab-badge {
+      font-size: 10px;
+      padding: 0 5px;
+    }
+
+    main { padding: 14px 12px 48px; }
+    .tab.active { gap: 16px; }
+
+    .grid-2, .grid-4, .provider-grid, .glossary-grid {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 14px;
+    }
+    .card, .sub-panel, .provider-card, .edu-card, .glossary-card,
+    .slack-shell, .chat-main, .chat-bubble {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .card { padding: 15px 14px; border-radius: 12px; }
+    .card-head { gap: 8px; margin-bottom: 12px; }
+    .card-title { font-size: 14px; line-height: 1.35; }
+    .card-subtitle { font-size: 12px; }
+    .kpi { font-size: 22px; }
+    .kpi-meta { font-size: 12px; gap: 6px 10px; }
+
+    /* Interactive Charts */
+    .chart-stage { height: 220px; }
+    .chart-stage.dd-stage { height: 185px; }
+    .chart-readout {
+      left: 8px;
+      right: 8px;
+      top: 8px;
+      font-size: 10.5px;
+      padding: 6px 9px;
+      line-height: 1.4;
+    }
+    .chart-toolbar { gap: 8px; }
+    .chart-hint { font-size: 11px; }
+
+    /* Tables (scroll smoothly inside card without overflowing page) */
+    .table-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    th, td { padding: 8px 8px; font-size: 12px; }
+
+    /* Tab 2: Slack-Style Chat Thread on Phone */
+    .slack-header { padding: 14px; gap: 10px; }
+    .slack-channel-title { font-size: 14.5px; flex-wrap: wrap; }
+    .slack-header-actions { width: 100%; justify-content: space-between; gap: 8px; }
+    .slack-filter-bar { padding: 10px 12px; }
+    .persona-chip { font-size: 11.5px; padding: 3.5px 9px; }
+    .chat-thread { padding: 14px 10px 22px; }
+    .chat-row { gap: 10px; padding: 6px 2px; }
+    .chat-rail { width: 34px; }
+    .chat-avatar { width: 32px; height: 32px; }
+    .chat-avatar svg { width: 16px; height: 16px; }
+    .chat-avatar-status { width: 9px; height: 9px; }
+    .chat-sender-bar { gap: 5px; }
+    .chat-sender-name { font-size: 13px; }
+    .chat-handle { display: none; }
+    .chat-time { font-size: 11px; }
+    .chat-seq { font-size: 11px; }
+    .chat-bubble {
+      padding: 11px 12px;
+      border-radius: 4px 13px 13px 13px;
+      overflow-wrap: anywhere;
+    }
+    .chat-bubble::before {
+      width: 9px;
+      height: 9px;
+      left: -5px;
+      top: 9px;
+    }
+    .chat-oneliner {
+      font-size: 11.5px;
+      padding: 8px 10px;
+      overflow-x: hidden;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .chat-reasoning { font-size: 13px; overflow-wrap: anywhere; }
+    .chat-reaction-pill { font-size: 11px; padding: 3px 9px; }
+
+    /* Tab 3: Academy & Glossary */
+    .edu-card { padding: 14px; }
+    .edu-card pre { font-size: 11px; padding: 10px; overflow-x: auto; }
+    .glossary-search { max-width: 100%; }
+
+    /* Tab 4: Automation & AI Setup */
+    .setup-banner { padding: 14px; gap: 12px; }
+    .sub-panel, .provider-card { padding: 14px; }
+    .sub-panel-head { flex-wrap: wrap; gap: 10px; }
+    .field-row { flex-direction: column; align-items: stretch; gap: 10px; }
+    .field-group { min-width: 0; width: 100%; }
+    .primary-btn { width: 100%; text-align: center; }
+    .preset-bar { gap: 6px; }
+    .preset-bar .ctrl-btn { flex: 1 1 calc(50% - 6px); text-align: center; font-size: 11px; padding: 6px 8px; }
+    #cfg-ai-next-run, #cfg-soak-runtime-status { width: 100%; white-space: normal; }
+
+    /* Stack Per-Agent Routing rows into clean full-width phone cards */
+    #tab-setup .table-wrap { overflow-x: visible; }
+    #tab-setup table, #tab-setup tbody { display: block; width: 100%; }
+    #tab-setup thead { display: none; }
+    #tab-setup tbody tr {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 13px;
+      margin-bottom: 12px;
+      background: var(--panel-elev);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+    }
+    #tab-setup tbody td {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border-bottom: none;
+    }
+
+    /* Modals & Floating Tooltips */
+    .modal-box { padding: 18px 16px; max-height: 90vh; }
+    #term-tooltip { max-width: calc(100vw - 24px); }
+  }
 </style>
 </head>
 <body>
@@ -1090,13 +1276,23 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
 
 <nav>
   <div class="nav-tabs">
-    <button id="btn-tab-desk" class="tab-btn active" onclick="switchTab('desk', this)">1. Fund Desk</button>
-    <button id="btn-tab-log" class="tab-btn" onclick="switchTab('log', this)">2. Fund Log <span id="log-count-badge" style="font-family:var(--mono); font-size:11.5px; opacity:0.8;">(0)</span></button>
-    <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)">3. Quant Academy &amp; Desk SOULs</button>
-    <button id="btn-tab-setup" class="tab-btn" onclick="switchTab('setup', this)">4. Automation &amp; AI Setup</button>
-  </div>
-  <div style="font-size:12.5px; color:var(--muted);">
-    Hover any <span class="term" data-term="sharpe">dotted term</span> for instant definition · Click <strong>?</strong> on any box for a clear walkthrough
+    <button id="btn-tab-desk" class="tab-btn active" onclick="switchTab('desk', this)" aria-label="Desk" title="Desk">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <span class="tab-label">Desk</span>
+    </button>
+    <button id="btn-tab-log" class="tab-btn" onclick="switchTab('log', this)" aria-label="Chat" title="Chat (Fund Decision Log)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span class="tab-label">Chat</span>
+      <span id="log-count-badge" class="tab-badge">0</span>
+    </button>
+    <button id="btn-tab-academy" class="tab-btn" onclick="switchTab('academy', this)" aria-label="Learn" title="Learn (Quant Academy &amp; Desk SOULs)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      <span class="tab-label">Learn</span>
+    </button>
+    <button id="btn-tab-setup" class="tab-btn" onclick="switchTab('setup', this)" aria-label="Setup" title="Setup (Automation &amp; AI Models)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      <span class="tab-label">Setup</span>
+    </button>
   </div>
 </nav>
 
@@ -1916,9 +2112,10 @@ const HELP_TOPICS = {
     title: "Welcome to Your Quant Micro-Fund Cockpit",
     what: "This Cockpit is your single pane of glass for researching, auditing, paper-soaking, and understanding quantitative trading bots before any real money is ever put at risk.",
     how: [
-      "Everything operational lives on Tab 1 (Fund Desk): click any row in the Research Trial Ledger and the top KPIs, both interactive graphs, and the Risk Sentinel audit update immediately in place.",
-      "Background ticks happen automatically every N seconds (shown by the glowing AUTO-SOAK pill in the top right)—no manual run buttons needed.",
-      "Hover over any word with a dotted underline for a plain-English explanation, or switch to Tab 2 (Quant Academy & Desk SOULs) to see your selected trial's numbers worked out step-by-step."
+      "Hover any dotted term anywhere in the Cockpit for an instant plain-English definition, and click '?' on any box for a clear walkthrough.",
+      "Desk: Click any row in the Research Trial Ledger and the top KPIs, both interactive graphs, and the Risk Sentinel audit update immediately in place.",
+      "Chat: Follow every multi-agent decision in chronological order inside the Slack-style #fund-desk-decisions thread.",
+      "Learn & Setup: Inspect step-by-step worked math on your selected trial in Learn, or toggle automation and configure local CLIs / AI model APIs in Setup."
     ],
     why: "Combining strict statistical filters with complete transparency ensures we never deploy a 'black-box' bot you don't understand or a lucky backtest that fails in live trading."
   },
@@ -2695,7 +2892,7 @@ function renderDecisionLog() {
   const allDecs = ov.decisions || [];
   const totalCount = ov.decision_count != null ? ov.decision_count : allDecs.length;
 
-  document.getElementById("log-count-badge").textContent = `(${totalCount})`;
+  document.getElementById("log-count-badge").textContent = String(totalCount);
   document.getElementById("log-header-count").textContent = String(totalCount);
 
   const personaSeats = [

@@ -396,10 +396,10 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "dd" in curve[0] and "spy" in curve[0] and "friction_usd" in curve[0]
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
-            assert "1. Fund Desk" in html
-            assert "2. Fund Log" in html
-            assert "3. Quant Academy" in html
-            assert "4. Automation &amp; AI Setup" in html
+            assert "Desk" in html
+            assert "Chat" in html
+            assert "Learn" in html
+            assert "Setup" in html
             assert "cfg-master-enabled" in html and "agent-routing-tbody" in html
             assert "cfg-ai-next-run" in html and "Timestamp (Local)" in html
             assert "fund-desk-decisions" in html
