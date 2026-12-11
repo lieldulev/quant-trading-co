@@ -1692,7 +1692,8 @@ async function refreshAll(isBackgroundPoll = false) {
   const ov = await res.json();
   STATE.overview = ov;
 
-  document.getElementById("fund-name").textContent = ov.fund_name;
+  const isPublicDemo = window.location.search.includes("demo=1");
+  document.getElementById("fund-name").textContent = isPublicDemo ? "QUANT MICRO-FUND COCKPIT" : ov.fund_name;
   document.getElementById("mode-pill").textContent = "EXECUTION: " + ov.execution_mode;
   const alp = document.getElementById("alpaca-pill");
   alp.textContent = ov.alpaca_paper_configured ? "ALPACA PAPER: READY" : "ALPACA: OFFLINE FIXTURE";
