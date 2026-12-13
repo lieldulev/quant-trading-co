@@ -220,6 +220,7 @@ def enrich_trial_equity_curve(store: MarketStore, trial: Dict[str, Any]) -> List
     spy_base_px: Optional[float] = None
     peak = base_capital
     enriched: List[Dict[str, Any]] = []
+    spy_hist: List[float] = []
 
     for pt in raw_curve:
         t_str = str(pt["t"])
@@ -229,6 +230,7 @@ def enrich_trial_equity_curve(store: MarketStore, trial: Dict[str, Any]) -> List
         dd = -((peak - net_v) / peak) if peak > 0 else 0.0
 
         spy_eq: Optional[float] = None
+        is_stress = False
         if spy_ts is not None and spy_closes is not None and spy_ts.size > 0:
             idx = int(np.searchsorted(spy_ts, t_str, side="right")) - 1
             if idx >= 0:
@@ -237,6 +239,12 @@ def enrich_trial_equity_curve(store: MarketStore, trial: Dict[str, Any]) -> List
                     spy_base_px = px
                 if spy_base_px and spy_base_px > 0:
                     spy_eq = round(base_capital * (px / spy_base_px), 2)
+                spy_hist.append(px)
+                if len(spy_hist) >= 21:
+                    w_px = np.asarray(spy_hist[-21:], dtype=float)
+                    w_rets = np.diff(np.log(np.maximum(w_px, 1e-9)))
+                    ann_v = float(np.std(w_rets, ddof=1) * np.sqrt(252.0))
+                    is_stress = ann_v >= 0.24
 
         enriched.append(
             {
@@ -246,8 +254,31 @@ def enrich_trial_equity_curve(store: MarketStore, trial: Dict[str, Any]) -> List
                 "spy": spy_eq,
                 "dd": round(dd, 5),
                 "friction_usd": round(max(0.0, gross_v - net_v), 2),
+                "stress": is_stress,
+                "halt": "",
             }
         )
+
+    # Detect RiskSentinel circuit-breaker halt onset (breach of -12% DD or sudden loss followed by >= 10 flat bars)
+    n_pts = len(enriched)
+    halt_marked = False
+    for i in range(1, n_pts):
+        if halt_marked:
+            break
+        cur = enriched[i]
+        prev = enriched[i - 1]
+        if cur["dd"] <= -0.12:
+            cur["halt"] = "MaxDD -12% Halt"
+            halt_marked = True
+            continue
+        if i + 10 < n_pts and prev["net"] > 0:
+            step_ret = (cur["net"] - prev["net"]) / prev["net"]
+            if step_ret <= -0.015 or (cur["dd"] <= -0.05 and abs(cur["net"] - prev["net"]) > 1.0):
+                # Check if next 10 bars remain completely flat (latched in cash by ES_95 breaker)
+                if all(abs(enriched[j]["net"] - cur["net"]) < 0.05 for j in range(i + 1, i + 11)):
+                    cur["halt"] = "ES_95 Tail Halt"
+                    halt_marked = True
+
     return enriched
 
 

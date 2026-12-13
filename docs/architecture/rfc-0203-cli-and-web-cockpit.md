@@ -101,7 +101,7 @@ The CLI exposes the deterministic lifecycle commands:
 
 1. **Every Technical Term Has a Tooltip**: Every quantitative or operational term (`Sharpe`, `t-Stat`, `Luck SR0`, `DSR`, `CAGR`, `FF Alpha`, `Beta MKT`, `VaR_95`, `ES_95`, `MaxDD`, `GARCH Vol`, `Spread bps`, `Sqrt Impact`, `Implementation Shortfall`, `Gate 0..4`, `PASS`/`VETO`, etc.) MUST display a dotted cue and render a floating tooltip card on hover/focus explaining its plain-English meaning, healthy vs. warning thresholds, and `qtmath` formula.
 2. **Every Screen and Box Has a Help Modal (`?`)**: The top screen bar and every individual card header MUST include a `?` Help button that opens a clean, readable explanation drawer covering: (a) *What is happening here*, (b) *How to read the numbers*, and (c) *How this protects or grows your portfolio*.
-3. **Interactive Graphs**: Every graph MUST support mouse-wheel zoom, `+` / `−` / `Reset` toolbar controls, click-and-drag horizontal pan, and a synchronized hover crosshair displaying exact timestamp, dollar equity, percentage return, dollar friction leakage, benchmark comparison, and drawdown at the hovered bar.
+3. **Interactive Graphs**: Every graph MUST support mouse-wheel zoom, `+` / `−` / `Reset` toolbar controls, quick date-range presets (`6M`, `1Y`, `2Y`, `YTD`, `2022`, `All`), Equity Y-axis mode switching (`$` / `%` / `Log`), click-and-drag horizontal pan, touch scrubbing on phones, a shaded `Gross − Net` friction-drag ribbon, `RiskSentinel` halt & high-stress market regime markers, and a synchronized hover crosshair with smart left/right readout flipping displaying exact date, dollar equity, percentage return, friction leakage, benchmark comparison, and drawdown at the hovered bar.
 
 ---
 

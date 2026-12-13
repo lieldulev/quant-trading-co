@@ -353,6 +353,21 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
     overflow: hidden;
     cursor: grab;
     user-select: none;
+    touch-action: pan-y;
+  }
+  .chart-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
   }
   .chart-stage:active { cursor: grabbing; }
   .chart-stage.dd-stage { height: 225px; }
@@ -1339,6 +1354,12 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
             <span class="legend-item" id="leg-spy" onclick="toggleSeries('spy')">
               <span class="swatch" style="background:#c084fc;"></span>SPY Buy &amp; Hold
             </span>
+            <span class="legend-item" style="cursor:default;">
+              <span class="swatch" style="background:rgba(251,191,36,0.55); height:7px;"></span>Friction Drag
+            </span>
+            <span class="legend-item" style="cursor:default;">
+              <span class="swatch" style="background:rgba(251,113,133,0.45); height:7px;"></span>Storm Regime
+            </span>
           </div>
           <div class="chart-controls">
             <button class="ctrl-btn" onclick="zoomChart(0.75)" title="Zoom In">+</button>
@@ -1347,12 +1368,28 @@ COCKPIT_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
+        <div class="chart-subbar">
+          <div class="seg-group" id="range-preset-bar">
+            <button class="ctrl-btn" data-range="6M" onclick="applyDatePreset('6M')">6M</button>
+            <button class="ctrl-btn" data-range="1Y" onclick="applyDatePreset('1Y')">1Y</button>
+            <button class="ctrl-btn" data-range="2Y" onclick="applyDatePreset('2Y')">2Y</button>
+            <button class="ctrl-btn" data-range="YTD" onclick="applyDatePreset('YTD')">YTD</button>
+            <button class="ctrl-btn" data-range="2022" onclick="applyDatePreset('2022')">2022 Bear</button>
+            <button class="ctrl-btn active" data-range="ALL" onclick="applyDatePreset('ALL')">All</button>
+          </div>
+          <div class="seg-group" id="ymode-bar">
+            <button class="ctrl-btn active" data-ymode="usd" onclick="setEquityYMode('usd')" title="Normalized Dollar Equity ($)">$</button>
+            <button class="ctrl-btn" data-ymode="pct" onclick="setEquityYMode('pct')" title="Cumulative Return (%)">%</button>
+            <button class="ctrl-btn" data-ymode="log" onclick="setEquityYMode('log')" title="Logarithmic Scale">Log</button>
+          </div>
+        </div>
+
         <div class="chart-stage" id="equity-stage">
           <div class="chart-readout" id="equity-readout"></div>
           <svg id="equity-svg" viewBox="0 0 640 275" preserveAspectRatio="none"></svg>
         </div>
         <div class="chart-hint">
-          <span>Scroll wheel to zoom · Drag left/right to pan · Hover for exact daily breakdown</span>
+          <span>Scroll to zoom · Drag to pan · Hover or touch-scrub for exact daily breakdown</span>
           <span id="zoom-range-label">Full window</span>
         </div>
       </div>
@@ -2267,6 +2304,8 @@ const STATE = {
   selectedTrialData: null,
   curve: [],
   seriesVisible: { net: true, gross: true, spy: true },
+  equityYMode: "usd",
+  activeRangePreset: "ALL",
   zoomStart: 0,     // inclusive index
   zoomEnd: 0,       // inclusive index
   hoverIdx: null,
@@ -2429,11 +2468,64 @@ function toggleSeries(key) {
   drawCharts();
 }
 
+function updateRangePresetButtons() {
+  document.querySelectorAll("#range-preset-bar button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.range === STATE.activeRangePreset);
+  });
+}
+
+function setEquityYMode(mode) {
+  STATE.equityYMode = mode;
+  document.querySelectorAll("#ymode-bar button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.ymode === mode);
+  });
+  drawCharts();
+}
+
+function applyDatePreset(preset) {
+  const n = STATE.curve.length;
+  if (n < 2) return;
+  let s = 0;
+  let e = n - 1;
+  if (preset === "6M") {
+    s = Math.max(0, n - 126);
+  } else if (preset === "1Y") {
+    s = Math.max(0, n - 252);
+  } else if (preset === "2Y") {
+    s = Math.max(0, n - 504);
+  } else if (preset === "YTD") {
+    const lastYr = String(STATE.curve[n - 1].t || "").slice(0, 4);
+    const idx = STATE.curve.findIndex(p => String(p.t || "").startsWith(lastYr));
+    s = idx >= 0 ? idx : Math.max(0, n - 126);
+  } else if (preset === "2022") {
+    const first22 = STATE.curve.findIndex(p => String(p.t || "") >= "2022-01-01");
+    let last22 = -1;
+    for (let i = n - 1; i >= 0; i--) {
+      if (String(STATE.curve[i].t || "") <= "2022-12-31T23:59:59Z") {
+        last22 = i;
+        break;
+      }
+    }
+    if (first22 >= 0 && last22 > first22) {
+      s = first22;
+      e = last22;
+    }
+  }
+  STATE.zoomStart = s;
+  STATE.zoomEnd = e;
+  STATE.hoverIdx = null;
+  STATE.activeRangePreset = preset;
+  updateRangePresetButtons();
+  drawCharts();
+}
+
 function resetZoom() {
   const n = STATE.curve.length;
   STATE.zoomStart = 0;
   STATE.zoomEnd = Math.max(0, n - 1);
   STATE.hoverIdx = null;
+  STATE.activeRangePreset = "ALL";
+  updateRangePresetButtons();
   drawCharts();
 }
 
@@ -2449,7 +2541,25 @@ function zoomChart(factor, anchorRatio = 0.5) {
   if (e > n - 1) { s -= (e - (n - 1)); e = n - 1; }
   STATE.zoomStart = Math.max(0, s);
   STATE.zoomEnd = Math.min(n - 1, e);
+  STATE.activeRangePreset = (STATE.zoomStart === 0 && STATE.zoomEnd === n - 1) ? "ALL" : "";
+  updateRangePresetButtons();
   drawCharts();
+}
+
+function positionReadoutSmart(readoutEl, hoverRatio) {
+  if (!readoutEl) return;
+  if (window.innerWidth <= 680) {
+    readoutEl.style.left = "";
+    readoutEl.style.right = "";
+    return;
+  }
+  if (hoverRatio < 0.52) {
+    readoutEl.style.left = "auto";
+    readoutEl.style.right = "16px";
+  } else {
+    readoutEl.style.left = "84px";
+    readoutEl.style.right = "auto";
+  }
 }
 
 function getVisibleSlice() {
@@ -2460,6 +2570,18 @@ function getVisibleSlice() {
 function drawCharts() {
   drawEquityChart();
   drawDrawdownChart();
+}
+
+function _mapYValue(rawDollar) {
+  if (STATE.equityYMode === "pct") return ((rawDollar / 100000) - 1) * 100;
+  if (STATE.equityYMode === "log") return Math.log(Math.max(rawDollar, 1));
+  return rawDollar;
+}
+
+function _formatYTick(mappedVal) {
+  if (STATE.equityYMode === "pct") return (mappedVal >= 0 ? "+" : "") + mappedVal.toFixed(1) + "%";
+  if (STATE.equityYMode === "log") return usd(Math.exp(mappedVal));
+  return usd(mappedVal);
 }
 
 function drawEquityChart() {
@@ -2475,22 +2597,62 @@ function drawEquityChart() {
   const ox = 80, oy = 18, W = 544, H = 224;
   let vals = [];
   slice.forEach(p => {
-    if (STATE.seriesVisible.net) vals.push(p.net);
-    if (STATE.seriesVisible.gross) vals.push(p.gross);
-    if (STATE.seriesVisible.spy && p.spy != null) vals.push(p.spy);
+    if (STATE.seriesVisible.net) vals.push(_mapYValue(p.net));
+    if (STATE.seriesVisible.gross) vals.push(_mapYValue(p.gross));
+    if (STATE.seriesVisible.spy && p.spy != null) vals.push(_mapYValue(p.spy));
   });
-  if (!vals.length) vals = slice.map(p => p.net);
+  if (!vals.length) vals = slice.map(p => _mapYValue(p.net));
 
-  const lo = Math.min(...vals) * 0.994;
-  const hi = Math.max(...vals) * 1.006;
-  const span = Math.max(hi - lo, 1);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const pad = Math.max((maxV - minV) * 0.06, STATE.equityYMode === "log" ? 0.005 : (STATE.equityYMode === "pct" ? 0.5 : 400));
+  const lo = minV - pad;
+  const hi = maxV + pad;
+  const span = Math.max(hi - lo, 1e-6);
 
   const xOf = i => ox + (i / (slice.length - 1)) * W;
-  const yOf = v => oy + H - ((v - lo) / span) * H;
+  const yOf = rawDollar => oy + H - ((_mapYValue(rawDollar) - lo) / span) * H;
   const poly = (key) => slice
     .map((p, i) => p[key] != null ? `${xOf(i).toFixed(1)},${yOf(p[key]).toFixed(1)}` : null)
     .filter(Boolean)
     .join(" ");
+
+  // #2: High-stress market regime shading (SPY 20d realized vol >= 24%)
+  let stressBands = "";
+  let bandStart = null;
+  for (let i = 0; i < slice.length; i++) {
+    if (slice[i].stress && bandStart === null) {
+      bandStart = i;
+    } else if ((!slice[i].stress || i === slice.length - 1) && bandStart !== null) {
+      const endIdx = slice[i].stress ? i : i - 1;
+      const bx = xOf(bandStart);
+      const bw = Math.max(2.0, xOf(endIdx) - bx);
+      stressBands += `<rect x="${bx.toFixed(1)}" y="${oy}" width="${bw.toFixed(1)}" height="${H}" fill="rgba(251, 113, 133, 0.075)" />`;
+      bandStart = null;
+    }
+  }
+
+  // #5: Shaded Friction-Drag Ribbon (Gross - Net)
+  let frictionRibbon = "";
+  if (STATE.seriesVisible.net && STATE.seriesVisible.gross) {
+    const topPts = slice.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.gross).toFixed(1)}`);
+    const botPts = slice.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.net).toFixed(1)}`).reverse();
+    frictionRibbon = `<polygon points="${topPts.concat(botPts).join(' ')}" fill="rgba(251, 191, 36, 0.16)" />`;
+  }
+
+  // #2: RiskSentinel Circuit-Breaker Halt Markers
+  let haltMarkers = "";
+  slice.forEach((p, i) => {
+    if (p.halt) {
+      const mx = xOf(i);
+      const labelX = Math.min(ox + W - 78, Math.max(ox + 4, mx - 34));
+      haltMarkers += `
+        <line x1="${mx.toFixed(1)}" y1="${oy}" x2="${mx.toFixed(1)}" y2="${oy+H}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3" />
+        <rect x="${labelX.toFixed(1)}" y="${oy+3}" width="74" height="16" rx="4" fill="rgba(251, 191, 36, 0.22)" stroke="#fbbf24" stroke-width="0.9" />
+        <text x="${(labelX + 37).toFixed(1)}" y="${oy+14}" fill="#fde68a" font-family="monospace" font-size="9.5" font-weight="700" text-anchor="middle">HALT</text>
+      `;
+    }
+  });
 
   const t0 = formatLocalDateKey(slice[0].t);
   const tMid = formatLocalDateKey(slice[Math.floor(slice.length / 2)].t);
@@ -2505,6 +2667,7 @@ function drawEquityChart() {
     const p = slice[STATE.hoverIdx];
     const hx = xOf(STATE.hoverIdx);
     const hy = yOf(p.net);
+    const hoverRatio = STATE.hoverIdx / Math.max(slice.length - 1, 1);
     hoverMarkup += `<line x1="${hx.toFixed(1)}" y1="${oy}" x2="${hx.toFixed(1)}" y2="${oy+H}" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3" />`;
     if (STATE.seriesVisible.spy && p.spy != null) {
       hoverMarkup += `<circle cx="${hx.toFixed(1)}" cy="${yOf(p.spy).toFixed(1)}" r="3.8" fill="#c084fc" />`;
@@ -2517,28 +2680,36 @@ function drawEquityChart() {
     }
     const netPct = spct((p.net / 100000) - 1);
     const spyLine = p.spy != null ? ` · <span style="color:#c084fc">SPY: ${usd(p.spy)} (${spct((p.spy/100000)-1)})</span>` : "";
+    const tagLine = (p.halt || p.stress)
+      ? `<div style="color:#fbbf24; margin-top:2px;">${p.halt ? "⚡ " + p.halt : ""}${p.halt && p.stress ? " · " : ""}${p.stress ? "High-Stress Market Regime (SPY Vol ≥ 24%)" : ""}</div>`
+      : "";
     readout.innerHTML = `
       <div><strong>${formatLocalDateKey(p.t)}</strong> · <span style="color:#38bdf8">Net: ${usd(p.net)} (${netPct})</span></div>
       <div style="color:#cbd5e1">Gross: ${usd(p.gross)} · Friction Drag: ${usd(p.friction_usd || (p.gross - p.net))}${spyLine}</div>
+      ${tagLine}
     `;
+    positionReadoutSmart(readout, hoverRatio);
     readout.style.display = "block";
   } else {
     readout.style.display = "none";
   }
 
   svg.innerHTML = `
+    ${stressBands}
     <line x1="${ox}" y1="${oy}" x2="${ox+W}" y2="${oy}" stroke="#162238" stroke-width="1" />
     <line x1="${ox}" y1="${oy+H/2}" x2="${ox+W}" y2="${oy+H/2}" stroke="#162238" stroke-width="1" />
     <line x1="${ox}" y1="${oy+H}" x2="${ox+W}" y2="${oy+H}" stroke="#1e2d47" stroke-width="1" />
-    <text x="${ox-8}" y="${oy+4}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${usd(hi)}</text>
-    <text x="${ox-8}" y="${oy+H/2+4}" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${usd((hi+lo)/2)}</text>
-    <text x="${ox-8}" y="${oy+H}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${usd(lo)}</text>
+    <text x="${ox-8}" y="${oy+4}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${_formatYTick(hi)}</text>
+    <text x="${ox-8}" y="${oy+H/2+4}" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${_formatYTick((hi+lo)/2)}</text>
+    <text x="${ox-8}" y="${oy+H}" fill="#cbd5e1" font-family="monospace" font-size="10.5" text-anchor="end">${_formatYTick(lo)}</text>
     <text x="${ox}" y="264" fill="#94a3b8" font-family="monospace" font-size="10.5">${t0}</text>
     <text x="${ox+W/2}" y="264" fill="#64748b" font-family="monospace" font-size="10.5" text-anchor="middle">${tMid}</text>
     <text x="${ox+W}" y="264" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${t1}</text>
+    ${frictionRibbon}
     ${STATE.seriesVisible.spy ? `<polyline fill="none" stroke="#c084fc" stroke-opacity="0.78" stroke-width="1.7" points="${poly('spy')}" />` : ""}
     ${STATE.seriesVisible.gross ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 3" points="${poly('gross')}" />` : ""}
     ${STATE.seriesVisible.net ? `<polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${poly('net')}" />` : ""}
+    ${haltMarkers}
     ${hoverMarkup}
   `;
 }
@@ -2568,6 +2739,14 @@ function drawDrawdownChart() {
   const linePts = dds.map((d, i) => `${xOf(i).toFixed(1)},${yOf(d).toFixed(1)}`).join(" ");
   const areaPts = `${xOf(0).toFixed(1)},${yZero.toFixed(1)} ${linePts} ${xOf(slice.length - 1).toFixed(1)},${yZero.toFixed(1)}`;
 
+  let haltMarkers = "";
+  slice.forEach((p, i) => {
+    if (p.halt) {
+      const mx = xOf(i);
+      haltMarkers += `<line x1="${mx.toFixed(1)}" y1="${oy}" x2="${mx.toFixed(1)}" y2="${oy+H}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3" />`;
+    }
+  });
+
   const t0 = formatLocalDateKey(slice[0].t);
   const t1 = formatLocalDateKey(slice[slice.length - 1].t);
   document.getElementById("dd-worst-label").textContent =
@@ -2579,15 +2758,18 @@ function drawDrawdownChart() {
     const d = Number(p.dd || 0);
     const hx = xOf(STATE.hoverIdx);
     const hy = yOf(d);
+    const hoverRatio = STATE.hoverIdx / Math.max(slice.length - 1, 1);
     hoverMarkup = `
       <line x1="${hx.toFixed(1)}" y1="${oy}" x2="${hx.toFixed(1)}" y2="${oy+H}" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3" />
       <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4.5" fill="#fb7185" stroke="#030509" stroke-width="1.5" />
     `;
     const headroom = ((-0.12 - d) * 100);
+    const haltTag = p.halt ? ` · <span style="color:#fde68a">⚡ ${p.halt}</span>` : "";
     readout.innerHTML = `
       <strong>${formatLocalDateKey(p.t)}</strong> · <span style="color:#fb7185">Drawdown: ${(d*100).toFixed(2)}%</span>
-      · <span style="color:#fbbf24">${headroom <= 0 ? Math.abs(headroom).toFixed(2) + '% before -12% halt' : 'BREACHED -12% HALT'}</span>
+      · <span style="color:#fbbf24">${headroom <= 0 ? Math.abs(headroom).toFixed(2) + '% before -12% halt' : 'BREACHED -12% HALT'}</span>${haltTag}
     `;
+    positionReadoutSmart(readout, hoverRatio);
     readout.style.display = "block";
   } else {
     readout.style.display = "none";
@@ -2603,6 +2785,7 @@ function drawDrawdownChart() {
     <text x="${ox+W}" y="214" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="end">${t1}</text>
     <polygon points="${areaPts}" fill="rgba(251, 113, 133, 0.17)" />
     <polyline fill="none" stroke="#fb7185" stroke-width="2.1" points="${linePts}" />
+    ${haltMarkers}
     ${hoverMarkup}
   `;
 }
@@ -2612,9 +2795,9 @@ function attachChartInteractions(stageId) {
   const oxRatio = 80 / 640;
   const wRatio = 544 / 640;
 
-  function ratioFromEvent(e) {
+  function ratioFromClientX(clientX) {
     const rect = stage.getBoundingClientRect();
-    const rel = (e.clientX - rect.left) / Math.max(rect.width, 1);
+    const rel = (clientX - rect.left) / Math.max(rect.width, 1);
     return Math.min(1, Math.max(0, (rel - oxRatio) / wRatio));
   }
 
@@ -2632,10 +2815,12 @@ function attachChartInteractions(stageId) {
       if (end > STATE.curve.length - 1) { s -= (end - (STATE.curve.length - 1)); end = STATE.curve.length - 1; }
       STATE.zoomStart = Math.max(0, s);
       STATE.zoomEnd = Math.min(STATE.curve.length - 1, end);
+      STATE.activeRangePreset = "";
+      updateRangePresetButtons();
       drawCharts();
       return;
     }
-    const r = ratioFromEvent(e);
+    const r = ratioFromClientX(e.clientX);
     STATE.hoverIdx = Math.round(r * (sliceLen - 1));
     drawCharts();
   });
@@ -2655,9 +2840,31 @@ function attachChartInteractions(stageId) {
 
   stage.addEventListener("wheel", e => {
     e.preventDefault();
-    const r = ratioFromEvent(e);
+    const r = ratioFromClientX(e.clientX);
     zoomChart(e.deltaY < 0 ? 0.80 : 1.25, r);
   }, { passive: false });
+
+  // #8: Smooth touch scrubbing for phones (375px-680px)
+  stage.addEventListener("touchstart", e => {
+    const sliceLen = STATE.zoomEnd - STATE.zoomStart + 1;
+    if (sliceLen < 2 || !e.touches.length) return;
+    const r = ratioFromClientX(e.touches[0].clientX);
+    STATE.hoverIdx = Math.round(r * (sliceLen - 1));
+    drawCharts();
+  }, { passive: true });
+
+  stage.addEventListener("touchmove", e => {
+    const sliceLen = STATE.zoomEnd - STATE.zoomStart + 1;
+    if (sliceLen < 2 || !e.touches.length) return;
+    const r = ratioFromClientX(e.touches[0].clientX);
+    STATE.hoverIdx = Math.round(r * (sliceLen - 1));
+    drawCharts();
+  }, { passive: true });
+
+  stage.addEventListener("touchend", () => {
+    STATE.hoverIdx = null;
+    drawCharts();
+  }, { passive: true });
 }
 
 window.addEventListener("mouseup", () => { STATE.isDragging = false; });
@@ -2731,6 +2938,8 @@ async function selectTrial(trialId, preserveZoom = false) {
     STATE.zoomStart = 0;
     STATE.zoomEnd = Math.max(0, STATE.curve.length - 1);
     STATE.hoverIdx = null;
+    STATE.activeRangePreset = "ALL";
+    updateRangePresetButtons();
   }
 
   document.querySelectorAll("#trials-tbody tr").forEach(tr => {

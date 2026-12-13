@@ -397,6 +397,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             curve = detail["trial"]["equity_curve"]
             assert len(curve) > 5
             assert "dd" in curve[0] and "spy" in curve[0] and "friction_usd" in curve[0]
+            assert "stress" in curve[0] and "halt" in curve[0]
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
             assert "Desk" in html
@@ -406,6 +407,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
             assert "cfg-master-enabled" in html and "agent-routing-tbody" in html
             assert "cfg-ai-next-run" in html and "Timestamp (Local)" in html
             assert "btn-run-sprint-now" in html
+            assert "range-preset-bar" in html and "ymode-bar" in html
             assert "fund-desk-decisions" in html
             assert "chat-avatar" in html and "chat-bubble" in html
             assert "Run Walk-Forward" not in html
