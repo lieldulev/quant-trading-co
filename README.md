@@ -6,6 +6,19 @@
 
 ---
 
+## Copy Paste this to your agent:
+
+```text
+Clone https://github.com/lieldulev/quant-trading-co and read AGENTS.md, docs/README.md, and souls/README.md first.
+Help me set up and run this personal quantitative micro-fund locally:
+1. Create a Python virtual environment and install dependencies (`pip install -e ".[dev]"`).
+2. Walk me through creating a git-ignored `.env` from `.env.example` (with Alpaca Paper API keys or offline fixture mode, keeping `FUND_EXECUTION_MODE=PAPER`).
+3. Sync market history, run the initial purged walk-forward backtests, and launch the local Web Cockpit (`fund cockpit`).
+4. Act as the desk's CIO Orchestrator and Quant Educator—follow the Doc-First RFC rules, explain the math and risk audits in plain English, and never unlock live capital without my explicit Gate 4 approval.
+```
+
+---
+
 ## Why Quant Micro-Fund?
 
 Most retail trading bots fail because they deploy overfit "black-box" backtests, ignore bid-ask spread friction, and leave the owner guessing during the first market storm. Quant Micro-Fund solves both the **profit** and **comprehension** problems together:
