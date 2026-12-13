@@ -32,6 +32,14 @@ DEFAULT_ETF_UNIVERSE: tuple[str, ...] = (
     "GLD",
     "IVE",
     "IVW",
+    "XLV",
+    "XLI",
+    "XLP",
+    "XLY",
+    "XLU",
+    "IEF",
+    "DBC",
+    "UUP",
 )
 
 
@@ -335,6 +343,26 @@ def seed_synthetic_etf_universe(
         ou_2[t] = 0.94 * ou_2[t - 1] + rng.normal(0.0, 0.0050)
     ive_log = (np.log(145.0) - 0.96 * np.log(400.0)) + 0.96 * spy_log + ou_2
 
+    # Extended sector & macro ETFs generated with a separate RNG so the base 10 series remain bit-identical
+    rng_ext = np.random.default_rng(seed + 101)
+
+    def _make_ext_asset(
+        s0: float, beta_calm: float, beta_stress: float, idio_vol: float, mom_boost: float, mr_phi: float = 0.0
+    ) -> np.ndarray:
+        if mr_phi > 0.0:
+            ou = np.zeros(n_bars)
+            for t in range(1, n_bars):
+                ou[t] = mr_phi * ou[t - 1] + rng_ext.normal(0.0, idio_vol * np.sqrt(dt))
+            return (np.log(s0) - beta_calm * np.log(400.0)) + beta_calm * spy_log + ou
+        r = np.zeros(n_bars)
+        m_state = 0.0
+        for t in range(1, n_bars):
+            b = beta_calm if regimes[t] == 0 else beta_stress
+            idio = rng_ext.normal(mom_boost * m_state, idio_vol * np.sqrt(dt))
+            r[t] = b * r_mkt[t] + idio
+            m_state = 0.90 * m_state + 0.10 * r[t]
+        return np.log(s0) + np.cumsum(r)
+
     log_map = {
         "SPY": (spy_log, 65_000_000.0, 2.0),
         "QQQ": (qqq_log, 48_000_000.0, 2.5),
@@ -346,6 +374,14 @@ def seed_synthetic_etf_universe(
         "GLD": (gld_log, 10_000_000.0, 3.5),
         "IVE": (ive_log, 4_500_000.0, 4.0),
         "IVW": (ivw_log, 5_000_000.0, 4.0),
+        "XLV": (_make_ext_asset(130.0, 0.78, 0.80, 0.10, 0.0, mr_phi=0.92), 11_000_000.0, 3.0),
+        "XLI": (_make_ext_asset(105.0, 1.02, 1.15, 0.11, 0.0, mr_phi=0.93), 12_000_000.0, 3.0),
+        "XLP": (_make_ext_asset(74.0, 0.62, 0.65, 0.09, 0.0, mr_phi=0.91), 13_000_000.0, 3.0),
+        "XLY": (_make_ext_asset(175.0, 1.15, 1.25, 0.13, 0.0, mr_phi=0.93), 8_000_000.0, 3.5),
+        "XLU": (_make_ext_asset(68.0, 0.55, 0.50, 0.12, 0.0, mr_phi=0.92), 14_000_000.0, 3.5),
+        "IEF": (_make_ext_asset(102.0, -0.06, -0.26, 0.06, 0.12), 7_000_000.0, 2.5),
+        "DBC": (_make_ext_asset(23.0, 0.35, -0.15, 0.18, 0.24), 4_000_000.0, 5.0),
+        "UUP": (_make_ext_asset(27.0, -0.18, -0.35, 0.07, 0.20), 3_500_000.0, 4.0),
     }
 
     for sym, (lp, base_vol, base_spread_bps) in log_map.items():

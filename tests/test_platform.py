@@ -315,11 +315,11 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     # Probe Web Cockpit HTTP API on ephemeral loopback port
     store = MarketStore(data_dir)
     ledger = AuditLedger(db_path)
-    assert ledger.get_trial_count() == 3
+    assert ledger.get_trial_count() == 6
 
     t1 = ledger.get_trial(1)
     assert t1 is not None
-    cards = EducatorExplainer.explain_trial(t1, total_trials=3)
+    cards = EducatorExplainer.explain_trial(t1, total_trials=6)
     assert len(cards) == 3
 
     server = create_cockpit_server(
@@ -337,7 +337,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview", timeout=5) as resp:
             ov = json.loads(resp.read().decode("utf-8"))
-            assert ov["trial_count"] == 3
+            assert ov["trial_count"] == 6
             assert ov["decision_count"] >= 15
             assert len(ov["decisions"]) >= 15
             seats_seen = {d["agent_seat"] for d in ov["decisions"]}
@@ -423,7 +423,7 @@ def test_end_to_end_walk_forward_soak_cli_and_cockpit(tmp_path):
     sprint_res = SprintOrchestrator(store, ledger, s_store).run_sprint(trigger="test", sync_data=False)
     assert sprint_res["ok"] is True
     assert len(sprint_res["trials_run"]) == 1
-    assert ledger.get_trial_count() == 4
+    assert ledger.get_trial_count() == 7
     decs = ledger.list_decisions(chronological=False, limit=15)
     actions = {d["action_type"] for d in decs}
     assert "SPRINT_LAUNCH" in actions and "SPRINT_SUMMARY" in actions

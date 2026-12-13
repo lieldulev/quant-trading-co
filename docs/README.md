@@ -44,6 +44,9 @@ Every document in `docs/` follows **RFC 7322** structure as adapted in [MF-RFC-0
 | ID | File | Category | Summary |
 |:---|:---|:---|:---|
 | `MF-RFC-0301` | [rfc-0301-baseline-etf-strategies.md](./strategies/rfc-0301-baseline-etf-strategies.md) | Experimental (Gate 0) | Initial two orthogonal US ETF bots: `etf_regime_momentum` (HMM-filtered trend) and `etf_pairs_reversion` (ADF/half-life pairs). |
+| `MF-RFC-0302` | [rfc-0302-pca-eigen-stat-arb.md](./strategies/rfc-0302-pca-eigen-stat-arb.md) | Experimental (Gate 0) | `pca_stat_arb`: Market-neutral multi-ETF statistical arbitrage trading orthogonal PCA residuals with ADF/half-life gating. |
+| `MF-RFC-0303` | [rfc-0303-crisis-alpha-cta.md](./strategies/rfc-0303-crisis-alpha-cta.md) | Experimental (Gate 0) | `crisis_alpha_cta`: Long/short multi-horizon cross-asset breakout trend follower across Equities, Bonds, Gold, Commodities, and USD. |
+| `MF-RFC-0304` | [rfc-0304-rebalance-flow-harvester.md](./strategies/rfc-0304-rebalance-flow-harvester.md) | Experimental (Gate 0) | `rebalance_flow_harvester`: Low-turnover calendar & institutional plumbing harvester (month-end 60/40 pension drift + turn-of-month inflows). |
 
 ### `retros/` — Simulation Soak Reviews & Calibration Retrospectives
 | ID | File | Category | Summary |

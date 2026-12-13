@@ -221,11 +221,67 @@ def _sanitize_candidate(
             rationale,
         )
 
+    if sid == "pca_stat_arb":
+        try:
+            n_factors = max(1, min(3, int(params_in.get("n_factors", 2))))
+            entry_z = round(max(1.10, min(2.40, float(params_in.get("entry_z", 1.50)))), 2)
+            exit_z = round(max(0.10, min(0.70, float(params_in.get("exit_z", 0.35)))), 2)
+            lookback = max(15, min(60, int(params_in.get("lookback", 30))))
+        except (TypeError, ValueError):
+            return None
+        return (
+            sid,
+            {"n_factors": n_factors, "entry_z": entry_z, "exit_z": exit_z, "lookback": lookback},
+            rationale,
+        )
+
+    if sid == "crisis_alpha_cta":
+        try:
+            fast_win = max(10, min(35, int(params_in.get("fast_win", 20))))
+            med_win = max(fast_win + 5, min(80, int(params_in.get("med_win", 55))))
+            slow_win = max(med_win + 10, min(180, int(params_in.get("slow_win", 120))))
+            deadband = round(max(0.05, min(0.35, float(params_in.get("deadband", 0.15)))), 2)
+        except (TypeError, ValueError):
+            return None
+        return (
+            sid,
+            {"fast_win": fast_win, "med_win": med_win, "slow_win": slow_win, "deadband": deadband},
+            rationale,
+        )
+
+    if sid == "rebalance_flow_harvester":
+        try:
+            drift_th = round(max(0.015, min(0.060, float(params_in.get("drift_threshold", 0.025)))), 3)
+            rebal_day = max(16, min(20, int(params_in.get("rebal_start_day", 18))))
+            tom_days = max(1, min(5, int(params_in.get("tom_days", 3))))
+        except (TypeError, ValueError):
+            return None
+        return (
+            sid,
+            {"drift_threshold": drift_th, "rebal_start_day": rebal_day, "tom_days": tom_days},
+            rationale,
+        )
+
     return None
 
 
 # Curated fallback hypothesis backlog exploring distinct ETF pairs & regime horizons
 _DETERMINISTIC_BACKLOG: List[Dict[str, Any]] = [
+    {
+        "strategy_id": "pca_stat_arb",
+        "params": {"n_factors": 2, "entry_z": 1.50, "exit_z": 0.35, "lookback": 30},
+        "rationale": "Baseline 2-factor PCA eigen-portfolio stat-arb across 10 US sector/style ETFs.",
+    },
+    {
+        "strategy_id": "crisis_alpha_cta",
+        "params": {"fast_win": 20, "med_win": 55, "slow_win": 120, "deadband": 0.15},
+        "rationale": "Baseline 20/55/120d long/short cross-asset CTA across Equities, Bonds, Gold, Commodities, and USD.",
+    },
+    {
+        "strategy_id": "rebalance_flow_harvester",
+        "params": {"drift_threshold": 0.025, "rebal_start_day": 18, "tom_days": 3},
+        "rationale": "Baseline month-end 60/40 pension drift + turn-of-month payroll inflow harvester.",
+    },
     {
         "strategy_id": "etf_pairs_reversion",
         "params": {"pair_a": "IVE", "pair_b": "IVW", "entry_z": 1.60, "exit_z": 0.30, "stop_z": 3.50, "gross_target": 0.80},
